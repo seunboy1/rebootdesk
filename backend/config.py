@@ -21,7 +21,7 @@ class Settings(BaseSettings):
     groq_model: str = "openai/gpt-oss-20b"
     openrouter_api_key: str = ""
     openrouter_model: str = "qwen/qwen3.7-flash"
-    ai_timeout_seconds: int = 12
+    ai_timeout_seconds: int = 8
 
     model_config = SettingsConfigDict(env_file=".env")
 

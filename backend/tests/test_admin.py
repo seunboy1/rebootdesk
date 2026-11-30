@@ -53,3 +53,17 @@ def test_announcement_reaches_ezra_after_save(client, team, admin, monkeypatch):
     client.post("/admin/announcements", json={"title": "Desks merged", "message": "Europe and Australia share one stand."}, headers=admin)
     client.post("/chat", json={"question": "hello there"}, headers=team)
     assert "Desks merged" in seen["s"]
+
+
+# ── Found in the final review ────────────────────────────────────────────────
+
+def test_blank_text_is_refused(client, team, admin):
+    assert client.post("/questions", json={**Q, "question": "      "}, headers=team).status_code == 422
+    qid = client.post("/questions", json=Q, headers=team).json()["id"]
+    blank = {"answer": "    ", "answered_by": "Deborah"}
+    assert client.put(f"/admin/questions/{qid}/answer", json=blank, headers=admin).status_code == 422
+    assert db.select("questions", id=qid)[0]["status"] == "open" and db.select("knowledge") == []
+
+
+def test_health_says_where_the_data_is_kept(client):
+    assert client.get("/health").json() == {"status": "ok", "store": "memory"}

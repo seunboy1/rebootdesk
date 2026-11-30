@@ -47,6 +47,7 @@ def _pool():
     from psycopg_pool import ConnectionPool
     # prepare_threshold=None: Supabase's pooler hands each statement to any connection, which breaks prepared statements
     return ConnectionPool(settings.database_url, min_size=1, max_size=5, timeout=10, open=True,
+                          check=ConnectionPool.check_connection,  # the pooler drops idle connections overnight
                           kwargs={"row_factory": dict_row, "prepare_threshold": None, "autocommit": True})
 
 
@@ -73,6 +74,8 @@ def init() -> None:
         cols = ", ".join(f"{c} {_TYPES.get(c, _TEXT)}" for c in columns)
         _run(f"create table if not exists {table} (id text primary key, {cols}, "
              f"created_at timestamptz not null default now(), seq bigint generated always as identity)")
+        # Supabase also serves tables over its own public API; with this on and no policies, only this backend can read them
+        _run(f"alter table {table} enable row level security")
 
 
 def select(table: str, newest_first: bool = False, **equals) -> List[dict]:

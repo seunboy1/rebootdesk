@@ -16,7 +16,7 @@ def clean_db():
     for rows in db._mem.values():
         rows.clear()
     auth.WRONG_PASSCODES.clear()
-    ezra.refresh()
+    ezra.reset()
 
 
 @pytest.fixture

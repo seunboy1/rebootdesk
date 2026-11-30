@@ -1,6 +1,11 @@
 from typing import List, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel as _BaseModel, ConfigDict, Field
+
+
+class BaseModel(_BaseModel):
+    # spaces around what someone typed are dropped before lengths are checked, so a blank box is refused
+    model_config = ConfigDict(str_strip_whitespace=True)
 
 DESKS = (
     "Central Information Desk", "Lost and Found", "Lagos Region", "South West Region", "South South Region",

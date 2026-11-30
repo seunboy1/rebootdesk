@@ -51,3 +51,9 @@ def test_unknown_table_or_column_is_refused():
         db.select("users")
     with pytest.raises(ValueError):
         db.insert("links", {"name": "x", "password": "y"})
+
+
+def test_tables_are_closed_to_supabase_public_keys():
+    """Row level security on, with no policies: only the backend's own database user can read the tables."""
+    for table in db.TABLES:
+        assert db._run("select relrowsecurity from pg_class where relname = %s", [table])[0]["relrowsecurity"] is True

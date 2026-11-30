@@ -5,6 +5,8 @@ const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 async function request(path, options = {}) {
   const token = typeof window !== 'undefined' && localStorage.getItem('rd_token')
   const res = await fetch(`${API}${path}`, {
+    // give up after 30 seconds, so a dead connection shows an error and not an endless wait (older iPhones lack this)
+    signal: AbortSignal.timeout ? AbortSignal.timeout(30000) : undefined,
     ...options,
     headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...options.headers },
   })

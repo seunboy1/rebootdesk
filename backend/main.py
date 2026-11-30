@@ -32,6 +32,8 @@ app.include_router(team.router)
 app.include_router(admin.router)
 
 
+# async, so it answers even while every worker thread is busy waiting on a slow model
 @app.get("/health")
-def health():
-    return {"status": "ok"}
+async def health():
+    # "memory" on the live site would mean DATABASE_URL was never set and everything is lost on restart
+    return {"status": "ok", "store": "memory" if settings.database_url == "memory" else "database"}

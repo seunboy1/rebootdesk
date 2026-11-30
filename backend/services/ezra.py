@@ -4,7 +4,10 @@ Every question goes to a model together with the whole knowledge base, and the
 model must name the items it used. An answer that names none is thrown away.
 If no model answers, we fall back to matching the question against the FAQ.
 """
+import logging
 import re
+import threading
+import time
 from typing import Callable, List, Optional, Tuple
 
 import httpx
@@ -35,12 +38,25 @@ SYSTEM = (
     "If you are not sure, the last line must be: REFS: NONE"
 )
 
-_cache = {"data": None}
+_cache = {"data": None, "stale": False, "retry_at": 0.0}
+_lock = threading.Lock()
+_down_until = {}  # provider address -> when to try it again
 
 
 def refresh() -> None:
-    """Forget the loaded knowledge; the next question reads it again. Called after every admin save."""
-    _cache["data"] = None
+    """Mark the loaded knowledge as out of date; the next question reads it again. Called after every admin save.
+
+    The old copy is kept until the new one has loaded, so Ezra keeps answering if the database is briefly down.
+    """
+    with _lock:
+        _cache.update(stale=True, retry_at=0.0)
+
+
+def reset() -> None:
+    """Start from nothing. For the tests."""
+    with _lock:
+        _cache.update(data=None, stale=False, retry_at=0.0)
+    _down_until.clear()
 
 
 def _words(text: str) -> List[str]:
@@ -69,13 +85,33 @@ def _source(entry: dict) -> dict:
     return {"label": _label(entry), "question": entry["question"], "answer": entry["answer"]}
 
 
+def _line(text: str) -> str:
+    """Squeeze to one line, so text someone typed can't pose as a separate numbered item."""
+    return " ".join(str(text).split())
+
+
 def build_context(knowledge: List[dict], announcements: List[dict], links: List[dict]) -> str:
     """Everything Ezra may answer from, one numbered line per item."""
     return "\n".join(
-        [f"[K{i}] ({_label(k)}) Q: {k['question']} A: {k['answer']}" for i, k in enumerate(knowledge, 1)]
-        + [f"[A{i}] ANNOUNCEMENT: {a['title']}: {a['message']}" for i, a in enumerate(announcements, 1)]
-        + [f"[L{i}] LINK: {l['name']}: {l['description']}" for i, l in enumerate(links, 1)]
+        [f"[K{i}] ({_line(_label(k))}) Q: {_line(k['question'])} A: {_line(k['answer'])}" for i, k in enumerate(knowledge, 1)]
+        + [f"[A{i}] ANNOUNCEMENT: {_line(a['title'])}: {_line(a['message'])}" for i, a in enumerate(announcements, 1)]
+        + [f"[L{i}] LINK: {_line(l['name'])}: {_line(l['description'])}" for i, l in enumerate(links, 1)]
     )
+
+
+_NUMBER = re.compile(r"\+?\d[\d\s().\-]{5,}\d")
+_ADDRESS = re.compile(
+    r"(?:https?://|www\.)\S+|\b[\w\-]+(?:\.[\w\-]+)*\.(?:com|org|net|ng|co|io|app|ly|shop|uk|us|ca|me|info)\b(?:/\S*)?", re.I)
+
+
+def _grounded(answer: str, allowed: str) -> bool:
+    """False if the answer holds a phone number or web address that is not in the text it was allowed to use."""
+    digits = re.sub(r"\D", "", allowed)
+    for run in _NUMBER.findall(answer):
+        number = re.sub(r"\D", "", run)
+        if len(number) >= 7 and number not in digits:
+            return False
+    return all(a.rstrip(".,;:)!?").lower() in allowed.lower() for a in _ADDRESS.findall(answer))
 
 
 def parse_reply(text: str) -> Tuple[str, List[str]]:
@@ -107,17 +143,27 @@ def reply(question: str, history: List[dict], knowledge: List[dict], announcemen
 
         sources = [_source(k) for k in cited("K", knowledge)] + [
             {"label": "Announcement", "question": a["title"], "answer": a["message"]} for a in cited("A", announcements)]
-        if sources:
+        # a phone number or web address must come from what was cited, never from the model's own head
+        cited_text = " ".join(f"{s['question']} {s['answer']}" for s in sources) + " " + " ".join(l["url"] for l in links)
+        if sources and _grounded(answer, cited_text):
             return {"answer": answer, "sources": sources, "unsure": False,
                     "links": [{"id": l["id"], "name": l["name"], "url": l["url"]} for l in cited("L", links)[:3]]}
-        if "PUBLIC" in refs:
+        if not sources and "PUBLIC" in refs and _grounded(answer, ""):
             return {"answer": answer, "sources": [PUBLIC_SOURCE], "links": [], "unsure": False}
         return not_sure  # an answer with no source is not trusted
 
     # no model answered: match the question against the FAQ questions
-    keys = [w for w in _words(question) if w not in STOP and len(w) > 2]
-    best, entry = max(((_score(keys, k["question"]), k) for k in knowledge), key=lambda p: p[0], default=(0.0, None))
-    if best >= 0.6:
+    asked = _words(question)
+    keys = [w for w in asked if w not in STOP and len(w) > 2]
+
+    def rank(entry: dict) -> tuple:
+        theirs = _words(entry["question"])
+        # asked word for word wins outright; then the share of our keywords they have; then, to split ties
+        # such as "When is the camp?" against "Where is the camp?", the share of their words we used
+        return (theirs == asked, _score(keys, entry["question"]), sum(w in asked for w in theirs) / len(theirs) if theirs else 0.0)
+
+    entry = max(knowledge, key=rank, default=None)
+    if entry and (rank(entry)[0] or rank(entry)[1] >= 0.6):
         return {"answer": entry["answer"], "sources": [_source(entry)], "links": [], "unsure": False}
     return not_sure
 
@@ -134,6 +180,8 @@ def _providers() -> list:
 def _ask_models(system: str, messages: List[dict]) -> Optional[str]:
     """Try each provider in order; the first non-empty answer wins."""
     for url, key, model in _providers():
+        if time.time() < _down_until.get(url, 0):
+            continue  # it failed a moment ago: don't make every question wait on it again
         try:
             r = httpx.post(
                 url,
@@ -151,16 +199,25 @@ def _ask_models(system: str, messages: List[dict]) -> Optional[str]:
             if text:
                 return text
         except Exception:
-            continue  # down, slow or out of credit: try the next one
+            _down_until[url] = time.time() + 60  # down, slow or out of credit: leave it alone for a minute
     return None
 
 
 def _knowledge():
     """Loaded once and kept in memory, so a question never waits on the database."""
-    if _cache["data"] is None:
-        _cache["data"] = (db.select("knowledge"), db.select("announcements", newest_first=True, active=True),
-                          db.select("links", active=True))
-    return _cache["data"]
+    with _lock:
+        if _cache["data"] is None or (_cache["stale"] and time.time() >= _cache["retry_at"]):
+            try:
+                _cache["data"] = (db.select("knowledge"), db.select("announcements", newest_first=True, active=True),
+                                  db.select("links", active=True))
+                _cache["stale"] = False
+            except Exception:
+                if _cache["data"] is None:
+                    raise
+                # keep answering from the last good copy, and try the database again shortly
+                logging.exception("could not reload Ezra's knowledge")
+                _cache["retry_at"] = time.time() + 15
+        return _cache["data"]
 
 
 def answer(question: str, history: List[dict]) -> dict:

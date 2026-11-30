@@ -56,9 +56,11 @@ function Dashboard({ signOut }) {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [toast, setToast] = useState('')
+  const [loadError, setLoadError] = useState(false)
 
-  const loadQuestions = () => adminQuestions().then(setQuestions).catch(() => {})
-  const load = resource => adminList(resource).then(rows => setData(d => ({ ...d, [resource]: rows }))).catch(() => {})
+  // a failed load must never look like an empty list: a lead would think there are no open questions
+  const loadQuestions = () => adminQuestions().then(q => { setQuestions(q); setLoadError(false) }).catch(() => setLoadError(true))
+  const load = resource => adminList(resource).then(rows => { setData(d => ({ ...d, [resource]: rows })); setLoadError(false) }).catch(() => setLoadError(true))
 
   useEffect(() => {
     loadQuestions()
@@ -67,8 +69,7 @@ function Dashboard({ signOut }) {
 
   // new questions show up without a refresh while a lead is watching the list
   useEffect(() => {
-    if (section !== 'questions') return
-    const timer = setInterval(loadQuestions, 30000)
+    const timer = setInterval(section === 'questions' ? loadQuestions : () => load(section), 30000)
     return () => clearInterval(timer)
   }, [section])
 
@@ -152,6 +153,7 @@ function Dashboard({ signOut }) {
       </aside>
 
       <div className={s.content}>
+        {loadError && <p className={s.loadError} role="alert">We couldn't load the latest from RebootDesk. What you see may be out of date. Check your connection; this page tries again by itself.</p>}
         {section === 'questions' ? (
           <>
             <header className={s.contentHeader}><h1>Questions</h1><p>Questions team members logged at the desks. Answer one and Ezra knows it from then on.</p></header>
@@ -165,7 +167,7 @@ function Dashboard({ signOut }) {
               </div>
               <div className={s.table}>
                 <div className={`${s.row} ${s.head} ${s.cQ}`}><span>Question</span><span>Logged by</span><span>Follow-up</span><span>Status</span><span>Action</span></div>
-                {shownQuestions.length === 0 && <div className={s.tableEmpty}>{filter === 'open' ? 'No open questions. New ones appear here by themselves.' : 'Nothing here yet.'}</div>}
+                {shownQuestions.length === 0 && !loadError && <div className={s.tableEmpty}>{filter === 'open' ? 'No open questions. New ones appear here by themselves.' : 'Nothing here yet.'}</div>}
                 {shownQuestions.map(q => (
                   <div key={q.id} className={`${s.row} ${s.cQ}`}>
                     <div>
@@ -198,7 +200,7 @@ function Dashboard({ signOut }) {
               </div>
               <div className={s.table}>
                 <div className={`${s.row} ${s.head} ${res.cols}`}>{res.head.map(h => <span key={h}>{h}</span>)}</div>
-                {rows.length === 0 && <div className={s.tableEmpty}>Nothing here yet.</div>}
+                {rows.length === 0 && !loadError && <div className={s.tableEmpty}>Nothing here yet.</div>}
                 {rows.map(r => (
                   <div key={r.id} className={`${s.row} ${res.cols}`} style={r.active === false ? { opacity: .55 } : undefined}>
                     {res.cells(r)}
