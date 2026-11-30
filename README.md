@@ -65,8 +65,9 @@ Backend (`backend/.env`, or the environment on Render):
 | `TEAM_PASSCODE` | Shared passcode for the team page. Leave empty and the team page is open to anyone with the address |
 | `JWT_SECRET` | Any 64-character random string |
 | `FRONTEND_URL` | The site's address (several allowed, separated by commas) |
-| `GROQ_API_KEY`, `GROQ_MODEL` | Ezra's main model |
-| `OPENROUTER_API_KEY`, `OPENROUTER_MODEL` | Ezra's backup model |
+| `OPENROUTER_API_KEY` | Key for Ezra's models |
+| `OPENROUTER_MODEL`, `OPENROUTER_BACKUP_MODEL` | Ezra's main and backup models (defaults were picked with `scripts/model_test.py`) |
+| `GROQ_API_KEY`, `GROQ_MODEL` | Optional: a Groq model tried before the OpenRouter ones |
 
 With no AI key set, Ezra still answers questions that closely match an FAQ entry.
 

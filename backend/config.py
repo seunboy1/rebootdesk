@@ -20,7 +20,9 @@ class Settings(BaseSettings):
     groq_api_key: str = ""
     groq_model: str = "openai/gpt-oss-20b"
     openrouter_api_key: str = ""
-    openrouter_model: str = "qwen/qwen3.7-flash"
+    # chosen by scripts/model_test.py on 30 Nov 2026: both answered 9 of 9 with sources; Haiku was the faster
+    openrouter_model: str = "anthropic/claude-haiku-5.5"
+    openrouter_backup_model: str = "qwen/qwen3.8-flash"
     ai_timeout_seconds: int = 8
 
     model_config = SettingsConfigDict(env_file=".env")

@@ -32,6 +32,7 @@ SYSTEM = (
     "guess, and never write a phone number or web address that is not in the INFORMATION. If a LINK would\n"
     "help, mention its exact name. Decline anything that is not about Reboot Camp or CCI.\n"
     "End with one last line listing every item you used, like this: REFS: K12, A1, L3\n"
+    "Use those codes only on that last line, never inside your sentences.\n"
     "One exception: if the question is about Celebration Church International in general, not about Reboot\n"
     "Camp arrangements, and the answer is well-known public information of the kind on joincci.org, you\n"
     "may answer from that, and the last line must then be: REFS: PUBLIC\n"
@@ -41,7 +42,7 @@ SYSTEM = (
 
 _cache = {"data": None, "stale": False, "retry_at": 0.0}
 _lock = threading.Lock()
-_down_until = {}  # provider address -> when to try it again
+_down_until = {}  # (provider address, model) -> when to try it again
 
 
 def refresh() -> None:
@@ -137,6 +138,7 @@ def reply(question: str, history: List[dict], knowledge: List[dict], announcemen
                    messages + [{"role": "user", "content": question}])
     if text:
         answer, refs = parse_reply(text)
+        answer = re.sub(r"\s*\((?:[KAL]\d+[,\s]*)+\)", "", answer)  # a stray "(K17)" means nothing to the team member
 
         def cited(letter: str, items: List[dict]) -> List[dict]:
             # a ref to an item that doesn't exist is dropped
@@ -175,14 +177,15 @@ def _providers() -> list:
     chain = [
         ("https://api.groq.com/openai/v1/chat/completions", s.groq_api_key, s.groq_model),
         ("https://openrouter.ai/api/v1/chat/completions", s.openrouter_api_key, s.openrouter_model),
+        ("https://openrouter.ai/api/v1/chat/completions", s.openrouter_api_key, s.openrouter_backup_model),
     ]
-    return [p for p in chain if p[1]]
+    return [p for p in chain if p[1] and p[2]]
 
 
 def _ask_models(system: str, messages: List[dict]) -> Optional[str]:
     """Try each provider in order; the first non-empty answer wins."""
     for url, key, model in _providers():
-        if time.time() < _down_until.get(url, 0):
+        if time.time() < _down_until.get((url, model), 0):
             continue  # it failed a moment ago: don't make every question wait on it again
         try:
             r = httpx.post(
@@ -201,7 +204,7 @@ def _ask_models(system: str, messages: List[dict]) -> Optional[str]:
             if text:
                 return text
         except Exception:
-            _down_until[url] = time.time() + 60  # down, slow or out of credit: leave it alone for a minute
+            _down_until[(url, model)] = time.time() + 60  # down, slow or out of credit: leave it alone for a minute
     return None
 
 

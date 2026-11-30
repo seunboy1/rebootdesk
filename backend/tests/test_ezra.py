@@ -144,3 +144,30 @@ def test_refs_on_the_same_line_as_the_answer_still_count():
     assert ezra.parse_reply("Gates open at 5 am. REFS: K1") == ("Gates open at 5 am.", ["K1"])
     assert ezra.parse_reply("Gates open at 5 am.\n\n**REFS: K1, L2**") == ("Gates open at 5 am.", ["K1", "L2"])
     assert ezra.parse_reply("He prefers tea.") == ("He prefers tea.", [])  # "prefers" is not a REFS line
+
+
+def test_openrouter_gives_a_main_and_a_backup_model(monkeypatch):
+    monkeypatch.setattr(ezra.settings, "openrouter_api_key", "key")
+    assert [(p[0].split("/")[2], p[2]) for p in ezra._providers()] == [
+        ("openrouter.ai", "anthropic/claude-haiku-5.5"), ("openrouter.ai", "qwen/qwen3.8-flash")]
+
+
+def test_a_failed_model_does_not_take_its_backup_down_with_it(monkeypatch):
+    import httpx
+    asked = []
+    monkeypatch.setattr(ezra, "_providers", lambda: [("https://a.test", "k", "main"), ("https://a.test", "k", "backup")])
+
+    def post(url, json, **kwargs):
+        asked.append(json["model"])
+        if json["model"] == "main":
+            raise httpx.ConnectTimeout("slow")
+        return type("R", (), {"raise_for_status": lambda self: None,
+                              "json": lambda self: {"choices": [{"message": {"content": "ok\nREFS: K1"}}]}})()
+    monkeypatch.setattr(ezra.httpx, "post", post)
+    assert ezra._ask_models("s", []) == "ok\nREFS: K1" and ezra._ask_models("s", []) == "ok\nREFS: K1"
+    assert asked == ["main", "backup", "backup"]
+
+
+def test_item_codes_are_kept_out_of_the_answer_text():
+    r = ezra.reply("gates", [], K, A, L, ask=lambda s, m: "The doors open at 5 am daily. This answer is from the camp FAQ (K1).\nREFS: K1")
+    assert r["answer"] == "The doors open at 5 am daily. This answer is from the camp FAQ."
