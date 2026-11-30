@@ -1,0 +1,38 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+/* One set of colours for the team page and the admin page: the CCI Info Desk dark and red */
+:root {
+  color-scheme: dark;
+  --bg: #0B0E10; --panel: #15181B; --card: #222528; --card2: #2A2E33; --line: #2A2E33; --line2: #3A3F45;
+  --text: #FFFFFF; --soft: #D6D8DC; --body: #B9BDC4; --muted: #9AA0A8; --dim: #8A8F98;
+  --red: #E04E4D; --red-deep: #8E1B1B; --red-tint: rgba(224, 78, 77, .16);
+  --ok: #46B985; --ok-tint: rgba(70, 185, 133, .16); --warn: #E3AE52; --warn-tint: rgba(227, 174, 82, .16);
+  --paper: #FFFFFF; --ink: #0B0E10; --paper-soft: #F1F2F4; --paper-line: #DDE0E4;
+}
+
+/* iPhone Safari enlarges text on long unbroken lines (the announcement ticker); keep sizes as written */
+/* only the -webkit- spelling: iPhone Safari ignores the plain one, and the build drops -webkit- when both are written */
+html { -webkit-text-size-adjust: 100%; }
+html, body { height: 100%; }
+/* iPhone Safari zooms the whole page into any text box under 16px when it is tapped, pushing the layout sideways.
+   !important because each page's own box styles are more specific than this rule. */
+@media (max-width: 900px) {
+  input, textarea, select { font-size: 16px !important; }
+}
+body {
+  font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 14px;
+  line-height: 1.45;
+  background: var(--bg);
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+input, button, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; border: none; background: none; }
+a { text-decoration: none; color: inherit; }
+:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+[hidden] { display: none !important; }

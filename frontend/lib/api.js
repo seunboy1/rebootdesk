@@ -1,0 +1,44 @@
+const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
+
+// The sign-in token is kept in the browser and sent with each request. A cookie would not work:
+// the site and the backend are on different addresses, and iPhones block cookies between two sites.
+async function request(path, options = {}) {
+  const token = typeof window !== 'undefined' && localStorage.getItem('rd_token')
+  const res = await fetch(`${API}${path}`, {
+    ...options,
+    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...options.headers },
+  })
+  if (res.status === 401 && path !== '/login') {
+    // the sign-in has run out: forget it and show the passcode screen again
+    localStorage.removeItem('rd_token')
+    localStorage.removeItem('rd_role')
+    window.location.reload()
+  }
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: res.statusText }))
+    // a rejected form comes back as a list of problems, not a sentence
+    throw new Error(typeof err.detail === 'string' ? err.detail : 'Please check your details and try again.')
+  }
+  return res.json()
+}
+const send = (method, path, data) => request(path, { method, body: JSON.stringify(data) })
+
+// Sign-in
+export const fetchConfig = () => request('/config')
+export const login = (passcode) => send('POST', '/login', { passcode })
+export const wakeBackend = () => request('/health').catch(() => {})
+
+// Team
+export const fetchLinks = () => request('/links')
+export const fetchAnnouncements = () => request('/announcements')
+export const askEzra = (question, history) => send('POST', '/chat', { question, history })
+export const logQuestion = (data) => send('POST', '/questions', data)
+export const fetchMyQuestions = (name) => request(`/questions?logged_by=${encodeURIComponent(name)}`)
+
+// Admin. resource is 'links', 'announcements' or 'knowledge'
+export const adminList = (resource) => request(`/admin/${resource}`)
+export const adminCreate = (resource, data) => send('POST', `/admin/${resource}`, data)
+export const adminUpdate = (resource, id, data) => send('PUT', `/admin/${resource}/${id}`, data)
+export const adminDelete = (resource, id) => request(`/admin/${resource}/${id}`, { method: 'DELETE' })
+export const adminQuestions = (status) => request(`/admin/questions${status ? `?status=${status}` : ''}`)
+export const adminAnswer = (id, data) => send('PUT', `/admin/questions/${id}/answer`, data)

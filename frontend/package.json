@@ -1,0 +1,21 @@
+{
+  "name": "rebootdesk-frontend",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start"
+  },
+  "dependencies": {
+    "next": "15.5.29",
+    "qrcode.react": "^4.2.0",
+    "react": "^18",
+    "react-dom": "^18"
+  },
+  "overrides": {
+    "postcss": "^8.5.23",
+    "nanoid": "^3.3.18",
+    "source-map-js": "^1.2.2"
+  }
+}
