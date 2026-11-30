@@ -1,0 +1,25 @@
+# Team documents, seed data and mock-ups hold personal phone numbers and team-only links; this repo is public.
+# Only the design and plan under docs/superpowers are published.
+docs/*
+!docs/superpowers/
+
+# Dependencies
+node_modules/
+backend/venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Environment variables
+.env
+.env.local
+.env.*.local
+
+# Build outputs
+.next/
+.vercel
+
+.DS_Store
+
+# Build ledger (local scratch)
+.superpowers/
