@@ -21,6 +21,7 @@ const ICONS = {
   connect: <><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></>,
   giving: <><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></>,
   doc: <><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/></>,
+  camera: <><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></>,
 }
 // Each link category borrows a drawing; anything else gets the link icon
 const CAT_ICON = { camp: 'map', team: 'question', 'new here': 'doc', care: 'connect' }
@@ -63,6 +64,7 @@ function Directory({ signOut }) {
   const [lostQ, setLostQ] = useState('')
   const [session, setSession] = useState('')
   const [claiming, setClaiming] = useState(null)
+  const [viewing, setViewing] = useState(null) // the item whose photo is open full size
 
   useEffect(() => {
     setName(localStorage.getItem('rd_name') || '')
@@ -129,6 +131,14 @@ function Directory({ signOut }) {
 
   const lostNeedle = lostQ.toLowerCase()
   const shownItems = items.filter(i => (!session || i.session === session) && `${i.name} ${i.desc}`.toLowerCase().includes(lostNeedle))
+
+  function addPhoto(e, item) {
+    const file = e.target.files[0]
+    if (!file) return
+    // shown from the phone's own copy; nothing is uploaded until the records sheet is connected
+    setItems(items.map(i => i === item ? { ...i, photo: URL.createObjectURL(file) } : i))
+    say('Photo added (example only)')
+  }
 
   function recordCollection(e, item) {
     e.preventDefault()
@@ -277,11 +287,21 @@ function Directory({ signOut }) {
                 {SESSIONS.map(x => <option key={x}>{x}</option>)}
               </select>
             </div>
-            <p className={s.notice}>Example items. Search and collection records go live once the records sheet is connected. Until then, record collections in the sheet.</p>
+            <p className={s.notice}>Example items. Search, photos and collection records go live once the records sheet is connected; a photo added here is not saved yet. Until then, record collections in the sheet. Leads: add a photo upload question to the Lost and Found form, and each item will arrive with its picture.</p>
             {shownItems.length === 0 && <p className={s.empty}>No item matches. Offer to have it announced, and take the person's details.</p>}
             <div className={s.cards} style={{ marginTop: 14 }}>
               {shownItems.map(item => (
                 <div key={item.name} className={s.card}>
+                  {item.photo ? (
+                    <button className={s.photo} onClick={() => setViewing(item)} aria-label={`View the photo of ${item.name}`}>
+                      <img src={item.photo} alt={`Photo of ${item.name}`} />
+                    </button>
+                  ) : (
+                    <label className={s.addPhoto}>
+                      <input type="file" accept="image/*" onChange={e => addPhoto(e, item)} />
+                      <Icon name="camera" />Add a photo
+                    </label>
+                  )}
                   <small>{item.session}</small>
                   <div className={s.hd}><h3>{item.name}</h3><span className={`${s.pill} ${item.out ? s.done : s.open}`}>{item.out ? 'Collected' : 'With us'}</span></div>
                   <p>{item.desc}</p>
@@ -311,6 +331,16 @@ function Directory({ signOut }) {
       </div>
 
       {modal && <QrModal link={modal} onClose={() => setModal(null)} />}
+      {viewing && (
+        <div className={s.overlay} onClick={e => e.target === e.currentTarget && setViewing(null)}>
+          <div className={`${s.modal} ${s.photoModal}`} role="dialog" aria-label={`Photo of ${viewing.name}`}>
+            <h2>{viewing.name}</h2>
+            <img src={viewing.photo} alt={`Photo of ${viewing.name}`} />
+            <p>{viewing.desc}</p>
+            <button className={s.btn} onClick={() => setViewing(null)}>Close</button>
+          </div>
+        </div>
+      )}
       {toast && <div className={s.toast} role="status">{toast}</div>}
       <Ezra onLog={logFromEzra} onQr={setModal} />
     </div>
