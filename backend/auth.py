@@ -71,6 +71,11 @@ def require_team(authorization: Optional[str] = Header(default=None)) -> str:
     raise HTTPException(status_code=401, detail="Not signed in")
 
 
+def require_team_for_image(authorization: Optional[str] = Header(default=None), token: Optional[str] = None) -> str:
+    """As require_team, but a picture on a page can't send the sign-in header, so the token may come in the address."""
+    return require_team(authorization or (f"Bearer {token}" if token else None))
+
+
 def require_admin(authorization: Optional[str] = Header(default=None)) -> str:
     role = _role(authorization)
     if not role:

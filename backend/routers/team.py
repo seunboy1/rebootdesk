@@ -1,10 +1,12 @@
+import base64
 import hmac
+from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 
-from auth import check_not_blocked, client_ip, create_token, note_wrong_passcode, require_team
+from auth import check_not_blocked, client_ip, create_token, note_wrong_passcode, require_team, require_team_for_image
 from config import get_settings
-from models import ChatRequest, LoginRequest, QuestionIn
+from models import ChatRequest, CollectIn, LoginRequest, LostItemIn, PhotoIn, QuestionIn
 from services import db, ezra
 
 router = APIRouter()
@@ -80,3 +82,49 @@ def my_questions(logged_by: str, role: str = Depends(require_team)):
 def chat(body: ChatRequest, role: str = Depends(require_team)):
     """Ezra: answer a team member's question from the knowledge base, with its sources."""
     return ezra.answer(body.question, [turn.model_dump() for turn in body.history])
+
+
+# ── Lost and Found ────────────────────────────────────────────────────────────
+
+LOST_FIELDS = [c for c in db.TABLES["lost_items"] if c != "photo"]  # everything but the picture itself
+
+
+@router.get("/lost")
+def lost_items(role: str = Depends(require_team)):
+    """Found items, newest first. Pictures are fetched one at a time from /lost/{id}/photo."""
+    return db.select("lost_items", newest_first=True, columns=["id", "created_at", *LOST_FIELDS])
+
+
+@router.post("/lost", status_code=201)
+def log_lost_item(body: LostItemIn, role: str = Depends(require_team)):
+    data = body.model_dump()
+    data.update(photo=body.photo or "", has_photo=bool(body.photo), status="with us")
+    return {"id": db.insert("lost_items", data)}
+
+
+@router.put("/lost/{item_id}/photo")
+def add_photo(item_id: str, body: PhotoIn, role: str = Depends(require_team)):
+    if not db.update("lost_items", item_id, {"photo": body.photo, "has_photo": True}):
+        raise HTTPException(status_code=404, detail="Not found")
+    return {"ok": True}
+
+
+@router.get("/lost/{item_id}/photo")
+def get_photo(item_id: str, role: str = Depends(require_team_for_image)):
+    found = db.select("lost_items", columns=["photo"], id=item_id)
+    if not found or not found[0]["photo"]:
+        raise HTTPException(status_code=404, detail="No photo")
+    kind, _, data = found[0]["photo"].partition(";base64,")
+    return Response(content=base64.b64decode(data), media_type=kind.removeprefix("data:"),
+                    headers={"Cache-Control": "private, max-age=300"})
+
+
+@router.put("/lost/{item_id}/collect")
+def collect_item(item_id: str, body: CollectIn, role: str = Depends(require_team)):
+    """Record who took an item. Only an item still with us can be released, so it can't go out twice."""
+    if not db.select("lost_items", columns=["status"], id=item_id):
+        raise HTTPException(status_code=404, detail="Not found")
+    data = {**body.model_dump(), "status": "collected", "collected_at": datetime.now(timezone.utc)}
+    if not db.update_where("lost_items", item_id, data, status="with us"):
+        raise HTTPException(status_code=409, detail="This item has already been collected.")
+    return {"ok": True}

@@ -1,4 +1,4 @@
-from typing import List, Literal
+from typing import Annotated, List, Literal, Optional
 
 from pydantic import BaseModel as _BaseModel, ConfigDict, Field
 
@@ -12,6 +12,9 @@ DESKS = (
     "Northern Region", "Europe Region", "United States and Canada Region", "Australia Region", "Online Information Desk",
 )
 FOLLOW_UPS = ("I will message them on WhatsApp", "They will come back to the desk", "No follow-up needed")
+SESSIONS = ("Thursday Evening", "Friday Morning", "Friday Evening", "Saturday Morning", "Saturday Vigil", "Sunday Service")
+# A picture arrives as text, already shrunk by the phone. 700,000 characters is about half a megabyte.
+Photo = Annotated[str, Field(max_length=700_000, pattern=r"^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$")]
 
 
 class LoginRequest(BaseModel):
@@ -35,6 +38,28 @@ class ChatTurn(BaseModel):
 class ChatRequest(BaseModel):
     question: str = Field(min_length=1, max_length=500)
     history: List[ChatTurn] = Field(default=[], max_length=8)
+
+
+# ── Lost and Found ───────────────────────────────────────────────────────────
+
+class LostItemIn(BaseModel):
+    name: str = Field(min_length=2, max_length=120)
+    description: str = Field(default="", max_length=600)
+    session: Literal[SESSIONS]
+    received_by: str = Field(min_length=2, max_length=80)
+    photo: Optional[Photo] = None
+
+
+class PhotoIn(BaseModel):
+    photo: Photo
+
+
+class CollectIn(BaseModel):
+    """Who took a found item away, and how they showed it was theirs."""
+    collected_by: str = Field(min_length=2, max_length=80)
+    collector_phone: str = Field(default="", max_length=40)
+    proof: str = Field(min_length=2, max_length=300)
+    released_by: str = Field(min_length=2, max_length=80)
 
 
 # ── Admin ─────────────────────────────────────────────────────────────────────

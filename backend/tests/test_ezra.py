@@ -176,3 +176,19 @@ def test_item_codes_are_kept_out_of_the_answer_text():
     k = [{"id": "1", "source": "General FAQ", "section": "", "question": "Who is security?", "answer": "Daniel (SEC001)."}]
     r = ezra.reply("security", [], k, [], [], ask=lambda s, m: "Ask Daniel (SEC001).\nREFS: K1")
     assert r["answer"] == "Ask Daniel (SEC001)."  # a contact's own code is not one of ours
+
+
+def test_the_knowledge_is_marked_for_reuse_between_questions(monkeypatch):
+    """OpenRouter charges about a tenth for text it has just read; the big unchanging part is marked for that."""
+    sent = {}
+    monkeypatch.setattr(ezra, "_providers", lambda: [("https://openrouter.ai/api/v1/chat/completions", "k", "m")])
+
+    def post(url, json, **kwargs):
+        sent.update(json)
+        return type("R", (), {"raise_for_status": lambda self: None,
+                              "json": lambda self: {"choices": [{"message": {"content": "ok\nREFS: K1"}}]}})()
+    monkeypatch.setattr(ezra.httpx, "post", post)
+    ezra._ask_models("SYSTEM TEXT", [{"role": "user", "content": "q"}])
+    assert sent["messages"][0] == {"role": "system", "content": [
+        {"type": "text", "text": "SYSTEM TEXT", "cache_control": {"type": "ephemeral"}}]}
+    assert sent["messages"][1] == {"role": "user", "content": "q"} and sent["max_tokens"] == 800

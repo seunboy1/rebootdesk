@@ -20,3 +20,31 @@ export function lagosTime(iso) {
     timeZone: 'Africa/Lagos', weekday: 'long', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true,
   })
 }
+
+/**
+ * Shrink a photo from the phone before sending it: at most 1280px on its long side, as a JPEG.
+ * A phone photo is several megabytes; this brings it to roughly 150 KB, which loads fast on a weak signal.
+ * Resolves to the picture as text (a data: address).
+ */
+export function shrinkPhoto(file) {
+  return new Promise((resolve, reject) => {
+    const img = new Image()
+    img.onload = () => {
+      let out = ''
+      // try smaller and smaller until it fits the backend's limit
+      for (const [side, quality] of [[1280, 0.72], [960, 0.6], [720, 0.5]]) {
+        const scale = Math.min(1, side / Math.max(img.width, img.height))
+        const canvas = document.createElement('canvas')
+        canvas.width = Math.round(img.width * scale)
+        canvas.height = Math.round(img.height * scale)
+        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height)
+        out = canvas.toDataURL('image/jpeg', quality)
+        if (out.length <= 650000) break
+      }
+      URL.revokeObjectURL(img.src)
+      out.length <= 650000 ? resolve(out) : reject(new Error('That photo is too large. Try another one.'))
+    }
+    img.onerror = () => reject(new Error("We couldn't read that photo. Try another one."))
+    img.src = URL.createObjectURL(file)
+  })
+}

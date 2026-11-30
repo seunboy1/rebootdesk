@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import Head from 'next/head'
-import { fetchLinks, fetchAnnouncements, logQuestion, fetchMyQuestions } from '../lib/api'
-import { DESKS, FOLLOW_UPS, SESSIONS, SAMPLE_ITEMS, LOST_FORM_URL, LOST_SHEET_URL } from '../lib/constants'
-import { copyText, ensureProtocol, lagosTime } from '../lib/utils'
+import { fetchLinks, fetchAnnouncements, logQuestion, fetchMyQuestions, fetchLost, logLostItem, addLostPhoto, collectLostItem, lostPhotoUrl } from '../lib/api'
+import { DESKS, FOLLOW_UPS, SESSIONS, LOST_FORM_URL, LOST_SHEET_URL } from '../lib/constants'
+import { copyText, ensureProtocol, lagosTime, shrinkPhoto } from '../lib/utils'
 import Gate from '../components/Gate'
 import Ezra from '../components/Ezra'
 import QrModal from '../components/QrModal'
@@ -38,6 +38,7 @@ const Logo = () => (
 )
 
 const VIEWS = [['links', 'link', 'Links'], ['announcements', 'news', 'Announcements'], ['questions', 'question', 'Questions'], ['lost', 'box', 'Lost & Found']]
+const EMPTY_ITEM = { name: '', session: SESSIONS[0], description: '', photo: '' }
 const EMPTY_QUESTION = { desk: DESKS[0], question: '', follow_up: FOLLOW_UPS[0], attendee_contact: '' }
 
 function Directory({ signOut }) {
@@ -59,8 +60,13 @@ function Directory({ signOut }) {
   const [saving, setSaving] = useState(false)
   const [formError, setFormError] = useState('')
 
-  // Lost and Found (example items until the records sheet is connected)
-  const [items, setItems] = useState(SAMPLE_ITEMS)
+  // Lost and Found
+  const [items, setItems] = useState([])
+  const [itemsLoaded, setItemsLoaded] = useState(false)
+  const [logging, setLogging] = useState(false) // the "log a found item" form is open
+  const [item, setItem] = useState(EMPTY_ITEM)
+  const [itemError, setItemError] = useState('')
+  const [stamp, setStamp] = useState(0) // changes after a new photo, so the picture is fetched afresh
   const [lostQ, setLostQ] = useState('')
   const [session, setSession] = useState('')
   const [claiming, setClaiming] = useState(null)
@@ -76,11 +82,14 @@ function Directory({ signOut }) {
       .catch(() => setLoadError("We couldn't load the links. Check your connection and reload the page."))
   }, [])
 
-  // new announcements and answers arrive by themselves: on opening a tab, and every minute while the page is open
+  const loadItems = () => fetchLost().then(rows => { setItems(rows); setItemsLoaded(true) }).catch(() => {})
+
+  // new announcements, answers and found items arrive by themselves: on opening a tab, and every minute while the page is open
   function refresh() {
     fetchAnnouncements().then(setAnnouncements).catch(() => {})
     const who = localStorage.getItem('rd_name') || ''
     if (who.trim().length >= 2) fetchMyQuestions(who).then(setMine).catch(() => {})
+    loadItems()
   }
   useEffect(() => {
     refresh()
@@ -130,22 +139,57 @@ function Directory({ signOut }) {
   }
 
   const lostNeedle = lostQ.toLowerCase()
-  const shownItems = items.filter(i => (!session || i.session === session) && `${i.name} ${i.desc}`.toLowerCase().includes(lostNeedle))
+  const shownItems = items.filter(i => (!session || i.session === session) && `${i.name} ${i.description}`.toLowerCase().includes(lostNeedle))
 
-  function addPhoto(e, item) {
+  // a photo is shrunk on the phone first, so it sends quickly on a weak signal
+  async function pickPhoto(e, then) {
     const file = e.target.files[0]
+    e.target.value = ''
     if (!file) return
-    // shown from the phone's own copy; nothing is uploaded until the records sheet is connected
-    setItems(items.map(i => i === item ? { ...i, photo: URL.createObjectURL(file) } : i))
-    say('Photo added (example only)')
+    try {
+      await then(await shrinkPhoto(file))
+    } catch (err) {
+      say(err.message)
+    }
   }
 
-  function recordCollection(e, item) {
+  async function submitItem(e) {
+    e.preventDefault()
+    setSaving(true)
+    setItemError('')
+    try {
+      await logLostItem({ ...item, photo: item.photo || null, received_by: name })
+      localStorage.setItem('rd_name', name.trim())
+      setItem(EMPTY_ITEM)
+      setLogging(false)
+      say('Item logged.')
+      loadItems()
+    } catch (err) {
+      setItemError(err.message)
+    }
+    setSaving(false)
+  }
+
+  const addPhoto = (e, found) => pickPhoto(e, async photo => {
+    await addLostPhoto(found.id, photo)
+    setStamp(Date.now())
+    say('Photo saved.')
+    loadItems()
+  })
+
+  async function recordCollection(e, found) {
     e.preventDefault()
     const f = new FormData(e.target)
-    setItems(items.map(i => i === item ? { ...i, out: `Collected by ${f.get('who')} · ${f.get('proof')} · just now` } : i))
-    setClaiming(null)
-    say('Collection recorded (example only)')
+    try {
+      await collectLostItem(found.id, { collected_by: f.get('who'), collector_phone: f.get('phone'), proof: f.get('proof'), released_by: f.get('me') })
+      localStorage.setItem('rd_name', f.get('me').trim())
+      setName(f.get('me'))
+      setClaiming(null)
+      say('Collection recorded.')
+    } catch (err) {
+      say(err.message)
+    }
+    loadItems()
   }
 
   return (
@@ -274,9 +318,32 @@ function Directory({ signOut }) {
           <>
             <div className={s.sec}><Icon name="box" />Lost and Found</div>
             <div className={s.lostControls}>
-              {LOST_FORM_URL && <a className={`${s.btn} ${s.btnRed}`} href={LOST_FORM_URL} target="_blank" rel="noopener noreferrer">Log a found item ↗</a>}
-              {LOST_SHEET_URL && <a className={s.btn} href={LOST_SHEET_URL} target="_blank" rel="noopener noreferrer">Open the records sheet ↗</a>}
+              <button className={`${s.btn} ${s.btnRed}`} onClick={() => setLogging(!logging)}>{logging ? 'Close the form' : 'Log a found item'}</button>
+              {LOST_FORM_URL && <a className={s.btn} href={LOST_FORM_URL} target="_blank" rel="noopener noreferrer">Google Form ↗</a>}
+              {LOST_SHEET_URL && <a className={s.btn} href={LOST_SHEET_URL} target="_blank" rel="noopener noreferrer">Records sheet ↗</a>}
             </div>
+
+            {logging && (
+              <form className={s.formCard} style={{ marginTop: 0, marginBottom: 16 }} onSubmit={submitItem}>
+                <div className={s.formTop}><small>Lost and Found</small><h2>Log a found item</h2><p>Be as detailed as you can. A photo makes it much quicker to match an item to its owner.</p></div>
+                <label className={s.lab}>Name of item<input className={s.field} required minLength={2} maxLength={120} placeholder="Black Samsung phone" value={item.name} onChange={e => setItem({ ...item, name: e.target.value })} /></label>
+                <label className={s.lab}>Session
+                  <select className={s.field} value={item.session} onChange={e => setItem({ ...item, session: e.target.value })}>{SESSIONS.map(x => <option key={x}>{x}</option>)}</select></label>
+                <label className={s.lab}>Describe it (colour, brand, size, marks)
+                  <textarea className={s.field} maxLength={600} value={item.description} onChange={e => setItem({ ...item, description: e.target.value })} /></label>
+                {item.photo
+                  ? <div className={s.photo}><img src={item.photo} alt="The photo you picked" /></div>
+                  : null}
+                <label className={s.addPhoto}>
+                  <input type="file" accept="image/*" onChange={e => pickPhoto(e, async photo => setItem(i => ({ ...i, photo })))} />
+                  <Icon name="camera" />{item.photo ? 'Change the photo' : 'Add a photo'}
+                </label>
+                <label className={s.lab}>Your name<input className={s.field} required minLength={2} maxLength={80} autoComplete="name" value={name} onChange={e => setName(e.target.value)} /></label>
+                {itemError && <p className={s.error} role="alert">{itemError}</p>}
+                <button className={`${s.btn} ${s.btnRed}`} disabled={saving}>{saving ? 'Saving…' : 'Save item'}</button>
+              </form>
+            )}
+
             <div className={s.controls}>
               <label className={s.search}>
                 <Icon name="search" />
@@ -287,34 +354,38 @@ function Directory({ signOut }) {
                 {SESSIONS.map(x => <option key={x}>{x}</option>)}
               </select>
             </div>
-            <p className={s.notice}>Example items. Search, photos and collection records go live once the records sheet is connected; a photo added here is not saved yet. Until then, record collections in the sheet. Leads: add a photo upload question to the Lost and Found form, and each item will arrive with its picture.</p>
-            {shownItems.length === 0 && <p className={s.empty}>No item matches. Offer to have it announced, and take the person's details.</p>}
+            {shownItems.length === 0 && (
+              <p className={s.empty}>{!itemsLoaded ? 'Loading items…' : items.length ? "No item matches. Offer to have it announced, and take the person's details." : 'No found items logged yet.'}</p>
+            )}
             <div className={s.cards} style={{ marginTop: 14 }}>
-              {shownItems.map(item => (
-                <div key={item.name} className={s.card}>
-                  {item.photo ? (
-                    <button className={s.photo} onClick={() => setViewing(item)} aria-label={`View the photo of ${item.name}`}>
-                      <img src={item.photo} alt={`Photo of ${item.name}`} />
+              {shownItems.map(found => (
+                <div key={found.id} className={s.card}>
+                  {found.has_photo ? (
+                    <button className={s.photo} onClick={() => setViewing(found)} aria-label={`View the photo of ${found.name}`}>
+                      <img src={`${lostPhotoUrl(found.id)}${lostPhotoUrl(found.id).includes('?') ? '&' : '?'}v=${stamp}`} alt={`Photo of ${found.name}`} loading="lazy" />
                     </button>
                   ) : (
                     <label className={s.addPhoto}>
-                      <input type="file" accept="image/*" onChange={e => addPhoto(e, item)} />
+                      <input type="file" accept="image/*" onChange={e => addPhoto(e, found)} />
                       <Icon name="camera" />Add a photo
                     </label>
                   )}
-                  <small>{item.session}</small>
-                  <div className={s.hd}><h3>{item.name}</h3><span className={`${s.pill} ${item.out ? s.done : s.open}`}>{item.out ? 'Collected' : 'With us'}</span></div>
-                  <p>{item.desc}</p>
-                  <div className={s.meta}>Received by {item.by}</div>
-                  {item.out && <div className={s.answer}>{item.out}</div>}
-                  {!item.out && claiming !== item.name && (
-                    <div className={s.row} style={{ marginTop: 12 }}><button className={s.btn} onClick={() => setClaiming(item.name)}>Record collection</button></div>
+                  <small>{found.session}</small>
+                  <div className={s.hd}><h3>{found.name}</h3><span className={`${s.pill} ${found.status === 'collected' ? s.done : s.open}`}>{found.status === 'collected' ? 'Collected' : 'With us'}</span></div>
+                  {found.description && <p>{found.description}</p>}
+                  <div className={s.meta}>Received by {found.received_by} · {lagosTime(found.created_at)}</div>
+                  {found.status === 'collected' && (
+                    <div className={s.answer}>Collected by {found.collected_by}{found.collector_phone && ` (${found.collector_phone})`} · {found.proof} · released by {found.released_by} · {lagosTime(found.collected_at)}</div>
                   )}
-                  {!item.out && claiming === item.name && (
-                    <form className={s.inline} onSubmit={e => recordCollection(e, item)}>
-                      <label className={s.lab}>Collector's name<input className={s.field} name="who" required /></label>
-                      <label className={s.lab}>Phone number<input className={s.field} name="phone" type="tel" /></label>
-                      <label className={s.lab}>How did they prove it is theirs?<input className={s.field} name="proof" required placeholder="Unlocked the phone, described the contents…" /></label>
+                  {found.status !== 'collected' && claiming !== found.id && (
+                    <div className={s.row} style={{ marginTop: 12 }}><button className={s.btn} onClick={() => setClaiming(found.id)}>Record collection</button></div>
+                  )}
+                  {found.status !== 'collected' && claiming === found.id && (
+                    <form className={s.inline} onSubmit={e => recordCollection(e, found)}>
+                      <label className={s.lab}>Collector's name<input className={s.field} name="who" required minLength={2} maxLength={80} /></label>
+                      <label className={s.lab}>Collector's phone number<input className={s.field} name="phone" type="tel" maxLength={40} /></label>
+                      <label className={s.lab}>How did they prove it is theirs?<input className={s.field} name="proof" required minLength={2} maxLength={300} placeholder="Unlocked the phone, described the contents…" /></label>
+                      <label className={s.lab}>Your name<input className={s.field} name="me" required minLength={2} maxLength={80} defaultValue={name} /></label>
                       <button className={`${s.btn} ${s.btnRed}`}>Save and release item</button>
                     </form>
                   )}
@@ -335,8 +406,8 @@ function Directory({ signOut }) {
         <div className={s.overlay} onClick={e => e.target === e.currentTarget && setViewing(null)}>
           <div className={`${s.modal} ${s.photoModal}`} role="dialog" aria-label={`Photo of ${viewing.name}`}>
             <h2>{viewing.name}</h2>
-            <img src={viewing.photo} alt={`Photo of ${viewing.name}`} />
-            <p>{viewing.desc}</p>
+            <img src={`${lostPhotoUrl(viewing.id)}${lostPhotoUrl(viewing.id).includes('?') ? '&' : '?'}v=${stamp}`} alt={`Photo of ${viewing.name}`} />
+            <p>{viewing.description}</p>
             <button className={s.btn} onClick={() => setViewing(null)}>Close</button>
           </div>
         </div>

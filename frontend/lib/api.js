@@ -37,6 +37,17 @@ export const askEzra = (question, history) => send('POST', '/chat', { question, 
 export const logQuestion = (data) => send('POST', '/questions', data)
 export const fetchMyQuestions = (name) => request(`/questions?logged_by=${encodeURIComponent(name)}`)
 
+// Lost and Found
+export const fetchLost = () => request('/lost')
+export const logLostItem = (data) => send('POST', '/lost', data)
+export const addLostPhoto = (id, photo) => send('PUT', `/lost/${id}/photo`, { photo })
+export const collectLostItem = (id, data) => send('PUT', `/lost/${id}/collect`, data)
+// a picture can't send the sign-in header, so when there is a token it rides in the address
+export function lostPhotoUrl(id) {
+  const token = typeof window !== 'undefined' && localStorage.getItem('rd_token')
+  return `${API}/lost/${id}/photo${token ? `?token=${encodeURIComponent(token)}` : ''}`
+}
+
 // Admin. resource is 'links', 'announcements' or 'knowledge'
 export const adminList = (resource) => request(`/admin/${resource}`)
 export const adminCreate = (resource, data) => send('POST', `/admin/${resource}`, data)

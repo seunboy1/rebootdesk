@@ -57,3 +57,16 @@ def test_tables_are_closed_to_supabase_public_keys():
     """Row level security on, with no policies: only the backend's own database user can read the tables."""
     for table in db.TABLES:
         assert db._run("select relrowsecurity from pg_class where relname = %s", [table])[0]["relrowsecurity"] is True
+
+
+def test_lost_item_photo_and_collection_on_a_real_database():
+    from datetime import datetime, timezone
+    item = db.insert("lost_items", {"name": "Live wallet", "session": "Friday Morning", "received_by": "Ada",
+                                    "photo": "data:image/jpeg;base64,AAAA", "has_photo": True, "status": "with us"})
+    listed = [r for r in db.select("lost_items", newest_first=True, columns=["id", "created_at", "name", "has_photo", "status"]) if r["id"] == item][0]
+    assert listed["has_photo"] is True and "photo" not in listed and listed["created_at"].endswith("+00:00")
+    assert db.select("lost_items", columns=["photo"], id=item)[0]["photo"] == "data:image/jpeg;base64,AAAA"
+    taken = {"status": "collected", "collected_by": "Ibrahim", "collected_at": datetime.now(timezone.utc)}
+    assert db.update_where("lost_items", item, taken, status="with us") is True
+    assert db.update_where("lost_items", item, taken, status="with us") is False
+    assert db.select("lost_items", columns=["collected_at"], id=item)[0]["collected_at"].endswith("+00:00")

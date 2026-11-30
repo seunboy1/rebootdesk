@@ -186,6 +186,9 @@ def _providers() -> list:
 def _ask_models(system: str, messages: List[dict]) -> Optional[str]:
     """Try each provider in order; the first non-empty answer wins."""
     for url, key, model in _providers():
+        # The knowledge base is the same for every question. Marked like this, OpenRouter re-reads it from
+        # its own short-lived copy at about a tenth of the price, and faster.
+        lead = [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}] if "openrouter.ai" in url else system
         if time.time() < _down_until.get((url, model), 0):
             continue  # it failed a moment ago: don't make every question wait on it again
         try:
@@ -194,8 +197,8 @@ def _ask_models(system: str, messages: List[dict]) -> Optional[str]:
                 headers={"Authorization": f"Bearer {key}"},
                 json={
                     "model": model,
-                    "messages": [{"role": "system", "content": system}] + messages,
-                    "max_tokens": 500,
+                    "messages": [{"role": "system", "content": lead}] + messages,
+                    "max_tokens": 800,
                     "temperature": 0.2,
                 },
                 timeout=settings.ai_timeout_seconds,
