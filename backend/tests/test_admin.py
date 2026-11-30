@@ -1,7 +1,7 @@
 from config import get_settings
 from services import db, ezra
 
-Q = {"question": "Is there a charging point?", "logged_by": "Tolu", "desk": "Lagos Region", "follow_up": "No follow-up needed"}
+Q = {"question": "Is there a charging point?", "logged_by": "Tolu", "desk": "Lagos Region", "follow_up": "Attendee on standby or will return", "attendee_name": "Mrs Ade"}
 
 
 def test_team_cannot_reach_admin(client, team, monkeypatch):

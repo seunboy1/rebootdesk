@@ -39,7 +39,7 @@ def test_newest_first_and_created_at():
 
 
 def test_answer_question_only_once():
-    q = db.insert("questions", {"question": "Live Q?", "logged_by": "Tolu", "desk": "Lagos Region", "follow_up": "No follow-up needed"})
+    q = db.insert("questions", {"question": "Live Q?", "logged_by": "Tolu", "desk": "Lagos Region", "follow_up": "Attendee on standby or will return"})
     assert db.select("questions", id=q)[0]["status"] == "open"
     first = db.answer_question(q, "A.", "Deborah")
     assert first["status"] == "answered" and first["answer"] == "A." and first["answered_at"].endswith("+00:00")

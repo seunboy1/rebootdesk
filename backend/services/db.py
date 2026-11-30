@@ -18,7 +18,7 @@ TABLES = {
     "links": ["name", "description", "cat", "url", "active"],
     "announcements": ["title", "message", "active", "important"],
     "knowledge": ["source", "section", "question", "answer"],
-    "questions": ["question", "logged_by", "desk", "follow_up", "attendee_contact",
+    "questions": ["question", "logged_by", "desk", "attendee_name", "follow_up", "contact_type", "attendee_contact",
                   "status", "answer", "answered_by", "answered_at", "teach_status"],
     # photo is the picture itself, as text; has_photo lets the list say there is one without carrying it
     "lost_items": ["name", "description", "session", "received_by", "photo", "has_photo", "status",

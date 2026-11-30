@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import Head from 'next/head'
 import { adminList, adminCreate, adminUpdate, adminDelete, adminQuestions, adminAnswer, adminTeach } from '../lib/api'
 import { lagosTime } from '../lib/utils'
+import { CONTACT_TAKEN } from '../lib/constants'
 import Gate from '../components/Gate'
 import s from '../styles/Admin.module.css'
 
@@ -181,7 +182,7 @@ function Dashboard({ signOut }) {
                 </div>
               </div>
               <div className={s.table}>
-                <div className={`${s.row} ${s.head} ${s.cQ}`}><span>Question</span><span>Logged by</span><span>Follow-up</span><span>Status</span><span>Action</span></div>
+                <div className={`${s.row} ${s.head} ${s.cQ}`}><span>Question</span><span>Logged by</span><span>Attendee</span><span>Status</span><span>Action</span></div>
                 {shownQuestions.length === 0 && !loadError && <div className={s.tableEmpty}>{filter === 'open' ? 'No open questions. New ones appear here by themselves.' : 'Nothing here yet.'}</div>}
                 {shownQuestions.map(q => (
                   <div key={q.id} className={`${s.row} ${s.cQ}`}>
@@ -193,7 +194,12 @@ function Dashboard({ signOut }) {
                       {q.teach_status === 'failed' && <span className={`${s.teachNote} ${s.teachFailed}`}>Ezra could not learn this answer. <button onClick={() => teachAgain(q)}>Try again</button></span>}
                     </div>
                     <div data-l="Logged by"><span className={s.text}>{q.logged_by} · {q.desk}</span></div>
-                    <div data-l="Follow-up"><span className={s.text}>{q.follow_up}</span>{q.attendee_contact && <span className={s.desc}>{q.attendee_contact}</span>}</div>
+                    <div data-l="Attendee">
+                      <span className={s.text}>{q.attendee_name}</span>
+                      {q.follow_up === CONTACT_TAKEN
+                        ? <span className={s.desc}>{q.contact_type === 'email' ? 'Email' : 'Phone'}: {q.attendee_contact}</span>
+                        : <span className={`${s.status} ${s.sOpen}`}>{q.status === 'open' ? 'Waiting or will return' : 'Was on standby'}</span>}
+                    </div>
                     <div><span className={`${s.status} ${q.status === 'open' ? s.sOpen : s.sOk}`}>{q.status === 'open' ? 'Open' : 'Answered'}</span></div>
                     <div className={s.acts}>
                       {q.status === 'open' && (

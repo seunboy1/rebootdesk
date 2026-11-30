@@ -1,6 +1,8 @@
 from typing import Annotated, List, Literal, Optional
 
-from pydantic import BaseModel as _BaseModel, ConfigDict, Field
+import re
+
+from pydantic import BaseModel as _BaseModel, ConfigDict, Field, model_validator
 
 
 class BaseModel(_BaseModel):
@@ -11,7 +13,9 @@ DESKS = (
     "Central Information Desk", "Lost and Found", "Lagos Region", "South West Region", "South South Region",
     "Northern Region", "Europe Region", "United States and Canada Region", "Australia Region", "Online Information Desk",
 )
-FOLLOW_UPS = ("I will message them on WhatsApp", "They will come back to the desk", "No follow-up needed")
+# How the answer gets back to the attendee: either we took a way to reach them, or they are waiting or will come back
+CONTACT_TAKEN = "Contact details taken"
+FOLLOW_UPS = (CONTACT_TAKEN, "Attendee on standby or will return")
 SESSIONS = ("Thursday Evening", "Friday Morning", "Friday Evening", "Saturday Morning", "Saturday Vigil", "Sunday Service")
 # A picture arrives as text, already shrunk by the phone. 700,000 characters is about half a megabyte.
 Photo = Annotated[str, Field(max_length=700_000, pattern=r"^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$")]
@@ -26,8 +30,25 @@ class QuestionIn(BaseModel):
     question: str = Field(min_length=3, max_length=1000)
     logged_by: str = Field(min_length=2, max_length=80)
     desk: Literal[DESKS]
+    attendee_name: str = Field(min_length=2, max_length=80)
     follow_up: Literal[FOLLOW_UPS]
-    attendee_contact: str = Field(default="", max_length=200)
+    contact_type: Literal["phone", "email", ""] = ""
+    attendee_contact: str = Field(default="", max_length=120)
+
+    @model_validator(mode="after")
+    def contact_matches_the_choice(self):
+        if self.follow_up != CONTACT_TAKEN:
+            # on standby: no contact was taken, so none is kept
+            self.contact_type = self.attendee_contact = ""
+        elif self.contact_type == "email":
+            if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[A-Za-z]{2,}", self.attendee_contact):
+                raise ValueError("Enter the attendee's full email address.")
+        elif self.contact_type == "phone":
+            if len(re.sub(r"\D", "", self.attendee_contact)) < 7 or not re.fullmatch(r"[\d\s()+\-]+", self.attendee_contact):
+                raise ValueError("Enter the attendee's phone number.")
+        else:
+            raise ValueError("Choose phone number or email, and enter it.")
+        return self
 
 
 class ChatTurn(BaseModel):

@@ -102,6 +102,8 @@ select.field, .select { min-height: 47px; }
 .formTop h2 { font-size: 22px; font-weight: 600; margin: 4px 0 6px; }
 .formTop p { color: var(--body); }
 fieldset.lab { border: none; }
+.contactRow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: 12px; }
+@media (max-width: 520px) { .contactRow { grid-template-columns: minmax(0, 1fr); } }
 fieldset.lab legend { margin-bottom: 8px; }
 .opt { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 400; color: var(--text); background: var(--bg); border: 1px solid var(--line2); border-radius: 12px; padding: 12px 13px; }
 .opt input { accent-color: var(--red); width: 18px; height: 18px; flex: none; }

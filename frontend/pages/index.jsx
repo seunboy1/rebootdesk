@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import Head from 'next/head'
 import { fetchLinks, fetchAnnouncements, logQuestion, fetchMyQuestions, fetchLost, logLostItem, addLostPhoto, collectLostItem, lostPhotoUrl } from '../lib/api'
-import { DESKS, FOLLOW_UPS, SESSIONS, LOST_FORM_URL, LOST_SHEET_URL } from '../lib/constants'
+import { DESKS, FOLLOW_UPS, CONTACT_TAKEN, SESSIONS, LOST_FORM_URL, LOST_SHEET_URL } from '../lib/constants'
 import { copyText, ensureProtocol, lagosTime, shrinkPhoto } from '../lib/utils'
 import Gate from '../components/Gate'
 import Ezra from '../components/Ezra'
@@ -39,7 +39,7 @@ const Logo = () => (
 
 const VIEWS = [['links', 'link', 'Links'], ['announcements', 'news', 'Announcements'], ['questions', 'question', 'Questions'], ['lost', 'box', 'Lost & Found']]
 const EMPTY_ITEM = { name: '', session: SESSIONS[0], description: '', photo: '' }
-const EMPTY_QUESTION = { desk: DESKS[0], question: '', follow_up: FOLLOW_UPS[0], attendee_contact: '' }
+const EMPTY_QUESTION = { desk: DESKS[0], attendee_name: '', question: '', follow_up: FOLLOW_UPS[0], contact_type: 'phone', attendee_contact: '' }
 
 function Directory({ signOut }) {
   const [view, setView] = useState('links')
@@ -285,7 +285,7 @@ function Directory({ signOut }) {
             <form className={s.formCard} onSubmit={submitQuestion}>
               <div className={s.formTop}><small>Info desk form</small><h2>Log a question</h2>
                 <p>Use this when Ezra and the FAQ don't have the answer. The online desk answers it, and Ezra knows it from then on.</p></div>
-              <label className={s.lab}>Your name<input className={s.field} autoComplete="name" minLength={2} maxLength={80} required value={name} onChange={e => setName(e.target.value)} /></label>
+              <label className={s.lab}>Attendee's name<input className={s.field} minLength={2} maxLength={80} required value={form.attendee_name} onChange={e => setForm({ ...form, attendee_name: e.target.value })} /></label>
               <label className={s.lab}>Your desk
                 <select className={s.field} value={form.desk} onChange={e => setForm({ ...form, desk: e.target.value })}>{DESKS.map(d => <option key={d}>{d}</option>)}</select></label>
               <label className={s.lab}>The attendee's question
@@ -294,8 +294,20 @@ function Directory({ signOut }) {
                 {FOLLOW_UPS.map(f => (
                   <label key={f} className={s.opt}><input type="radio" name="follow_up" checked={form.follow_up === f} onChange={() => setForm({ ...form, follow_up: f })} />{f}</label>
                 ))}</fieldset>
-              <label className={s.lab}>Attendee's name and number (optional)
-                <input className={s.field} maxLength={200} placeholder="Only if they are happy to share it" value={form.attendee_contact} onChange={e => setForm({ ...form, attendee_contact: e.target.value })} /></label>
+              {/* a way to reach them is asked for only when the member says they took one */}
+              {form.follow_up === CONTACT_TAKEN && (
+                <div className={s.contactRow}>
+                  <label className={s.lab}>Reach them by
+                    <select className={s.field} value={form.contact_type} onChange={e => setForm({ ...form, contact_type: e.target.value, attendee_contact: '' })}>
+                      <option value="phone">Phone number</option>
+                      <option value="email">Email</option>
+                    </select></label>
+                  {form.contact_type === 'email'
+                    ? <label className={s.lab}>Attendee's email<input className={s.field} type="email" required maxLength={120} placeholder="name@example.com" value={form.attendee_contact} onChange={e => setForm({ ...form, attendee_contact: e.target.value })} /></label>
+                    : <label className={s.lab}>Attendee's phone number<input className={s.field} type="tel" inputMode="tel" required minLength={7} maxLength={40} pattern="[0-9 ()+\-]{7,}" title="A phone number, for example 08031234567" placeholder="0803 123 4567" value={form.attendee_contact} onChange={e => setForm({ ...form, attendee_contact: e.target.value })} /></label>}
+                </div>
+              )}
+              <label className={s.lab}>Your name (so your questions show under "My questions")<input className={s.field} autoComplete="name" minLength={2} maxLength={80} required value={name} onChange={e => setName(e.target.value)} /></label>
               {formError && <p className={s.error} role="alert">{formError}</p>}
               <button className={`${s.btn} ${s.btnRed}`} disabled={saving}>{saving ? 'Sending…' : 'Submit question'}</button>
             </form>
