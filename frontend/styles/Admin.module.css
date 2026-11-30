@@ -104,3 +104,6 @@ textarea.field { min-height: 110px; resize: vertical; }
 .checkRow input { accent-color: var(--gold); width: 17px; height: 17px; }
 .danger { flex: 2; padding: 11px; border-radius: 10px; background: var(--coral); color: #fff; font-weight: 500; }
 .loadError { background: var(--coral-light); color: var(--coral); padding: 12px 1.5rem; font-size: 13px; font-weight: 500; }
+.teachNote { display: block; margin-top: 6px; font-size: 12px; color: var(--amber); }
+.teachNote button { text-decoration: underline; color: inherit; font-size: 12px; }
+.teachFailed { color: var(--coral); }

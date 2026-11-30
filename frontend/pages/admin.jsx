@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import Head from 'next/head'
-import { adminList, adminCreate, adminUpdate, adminDelete, adminQuestions, adminAnswer } from '../lib/api'
+import { adminList, adminCreate, adminUpdate, adminDelete, adminQuestions, adminAnswer, adminTeach } from '../lib/api'
 import { lagosTime } from '../lib/utils'
 import Gate from '../components/Gate'
 import s from '../styles/Admin.module.css'
@@ -88,7 +88,7 @@ function Dashboard({ signOut }) {
     try {
       await action()
       setModal(null)
-      say(done)
+      say(typeof done === 'function' ? done() : done)
     } catch (err) {
       setError(err.message)
     }
@@ -98,15 +98,30 @@ function Dashboard({ signOut }) {
   function saveAnswer(e) {
     e.preventDefault()
     const { question, answer, name, teach } = modal
+    let taught = false
     run(async () => {
       localStorage.setItem('rd_name', name.trim())
       try {
-        await adminAnswer(question.id, { answer, answered_by: name, teach })
+        taught = (await adminAnswer(question.id, { answer, answered_by: name, teach })).taught
       } finally {
         loadQuestions() // also when someone else answered first, so the list is right
       }
       if (teach) load('knowledge')
-    }, teach ? 'Saved. Ezra now knows this answer.' : 'Saved. Not added to Ezra.')
+    }, () => !teach ? 'Saved. Not added to Ezra.'
+      : taught ? 'Saved. Ezra now knows this answer.'
+        : 'Answer saved. Ezra is still learning it; that finishes by itself.')
+  }
+
+  // for an answer Ezra has not managed to learn yet
+  async function teachAgain(question) {
+    try {
+      await adminTeach(question.id)
+      say('Ezra now knows this answer.')
+      load('knowledge')
+    } catch (err) {
+      say(err.message)
+    }
+    loadQuestions()
   }
 
   function saveForm(e) {
@@ -174,6 +189,8 @@ function Dashboard({ signOut }) {
                       <span className={s.name}>{q.question}</span>
                       <span className={s.desc}>{lagosTime(q.created_at)}</span>
                       {q.status === 'answered' && <span className={s.answerText}>{q.answer}<span className={s.desc}>{q.answered_by} · {lagosTime(q.answered_at)}</span></span>}
+                      {q.teach_status === 'pending' && <span className={s.teachNote}>Ezra is still learning this answer. <button onClick={() => teachAgain(q)}>Try now</button></span>}
+                      {q.teach_status === 'failed' && <span className={`${s.teachNote} ${s.teachFailed}`}>Ezra could not learn this answer. <button onClick={() => teachAgain(q)}>Try again</button></span>}
                     </div>
                     <div data-l="Logged by"><span className={s.text}>{q.logged_by} · {q.desk}</span></div>
                     <div data-l="Follow-up"><span className={s.text}>{q.follow_up}</span>{q.attendee_contact && <span className={s.desc}>{q.attendee_contact}</span>}</div>

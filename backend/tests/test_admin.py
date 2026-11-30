@@ -71,8 +71,7 @@ def test_health_says_where_the_data_is_kept(client):
 
 # ── Asked for by the owner after the first build ─────────────────────────────
 
-def test_a_failed_teaching_reopens_the_question_so_the_lead_can_retry(client, team, admin, monkeypatch):
-    qid = client.post("/questions", json=Q, headers=team).json()["id"]
+def _break_knowledge_saves(monkeypatch):
     real_insert = db.insert
 
     def broken(table, data):
@@ -80,12 +79,49 @@ def test_a_failed_teaching_reopens_the_question_so_the_lead_can_retry(client, te
             raise RuntimeError("database hiccup")
         return real_insert(table, data)
     monkeypatch.setattr(db, "insert", broken)
+    return real_insert
+
+
+def test_teaching_keeps_trying_behind_the_scenes_and_shows_if_it_gives_up(client, team, admin, monkeypatch):
+    from routers import admin as admin_routes
+    queued = []
+    monkeypatch.setattr(admin_routes, "RETRY_WAITS", (0, 0))
+    monkeypatch.setattr(admin_routes, "_in_background", lambda work, *args: queued.append((work, args)))
+    real_insert = _break_knowledge_saves(monkeypatch)
+    qid = client.post("/questions", json=Q, headers=team).json()["id"]
     body = {"answer": "Yes.", "answered_by": "Deborah"}
-    assert client.put(f"/admin/questions/{qid}/answer", json=body, headers=admin).status_code == 503
-    assert db.select("questions", id=qid)[0]["status"] == "open"
+
+    # the answer itself is saved; only the teaching is still to do
+    assert client.put(f"/admin/questions/{qid}/answer", json=body, headers=admin).json() == {"ok": True, "taught": False}
+    q = db.select("questions", id=qid)[0]
+    assert q["status"] == "answered" and q["answer"] == "Yes." and q["teach_status"] == "pending"
+
+    # the background tries run out while the database is still failing
+    work, args = queued.pop()
+    work(*args)
+    assert db.select("questions", id=qid)[0]["teach_status"] == "failed" and db.select("knowledge") == []
+
+    # the lead presses "Try again" once things are back
     monkeypatch.setattr(db, "insert", real_insert)
-    assert client.put(f"/admin/questions/{qid}/answer", json=body, headers=admin).status_code == 200
-    assert len(db.select("knowledge")) == 1
+    assert client.post(f"/admin/questions/{qid}/teach", headers=admin).json() == {"ok": True, "taught": True}
+    assert db.select("questions", id=qid)[0]["teach_status"] == "" and len(db.select("knowledge")) == 1
+    assert client.post(f"/admin/questions/{qid}/teach", headers=admin).status_code == 409  # already taught: no second copy
+
+
+def test_a_background_try_that_succeeds_teaches_ezra(client, team, admin, monkeypatch):
+    from routers import admin as admin_routes
+    queued = []
+    monkeypatch.setattr(admin_routes, "RETRY_WAITS", (0, 0))
+    monkeypatch.setattr(admin_routes, "_in_background", lambda work, *args: queued.append((work, args)))
+    monkeypatch.setattr(ezra, "_ask_models", lambda s, m: None)
+    real_insert = _break_knowledge_saves(monkeypatch)
+    qid = client.post("/questions", json=Q, headers=team).json()["id"]
+    client.put(f"/admin/questions/{qid}/answer", json={"answer": "Yes, beside the desk.", "answered_by": "Deborah"}, headers=admin)
+    monkeypatch.setattr(db, "insert", real_insert)  # the database recovers before the next try
+    work, args = queued.pop()
+    work(*args)
+    assert db.select("questions", id=qid)[0]["teach_status"] == ""
+    assert client.post("/chat", json={"question": Q["question"]}, headers=team).json()["answer"] == "Yes, beside the desk."
 
 
 def test_important_announcements_are_marked_for_the_moving_bar(client, team, admin):

@@ -19,7 +19,7 @@ TABLES = {
     "announcements": ["title", "message", "active", "important"],
     "knowledge": ["source", "section", "question", "answer"],
     "questions": ["question", "logged_by", "desk", "follow_up", "attendee_contact",
-                  "status", "answer", "answered_by", "answered_at"],
+                  "status", "answer", "answered_by", "answered_at", "teach_status"],
 }
 _TYPES = {"active": "boolean not null default true", "important": "boolean not null default false", "status": "text not null default 'open'", "answered_at": "timestamptz"}
 _TEXT = "text not null default ''"

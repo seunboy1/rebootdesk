@@ -44,3 +44,4 @@ export const adminUpdate = (resource, id, data) => send('PUT', `/admin/${resourc
 export const adminDelete = (resource, id) => request(`/admin/${resource}/${id}`, { method: 'DELETE' })
 export const adminQuestions = (status) => request(`/admin/questions${status ? `?status=${status}` : ''}`)
 export const adminAnswer = (id, data) => send('PUT', `/admin/questions/${id}/answer`, data)
+export const adminTeach = (id) => request(`/admin/questions/${id}/teach`, { method: 'POST' })
