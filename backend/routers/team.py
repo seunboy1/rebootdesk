@@ -4,8 +4,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 
 from auth import check_not_blocked, client_ip, create_token, note_wrong_passcode, require_team
 from config import get_settings
-from models import LoginRequest, QuestionIn
-from services import db
+from models import ChatRequest, LoginRequest, QuestionIn
+from services import db, ezra
 
 router = APIRouter()
 settings = get_settings()
@@ -70,3 +70,11 @@ def my_questions(logged_by: str, role: str = Depends(require_team)):
     # shortcut: reads every question to filter by name; move the filter into SQL past a few thousand rows
     return [{k: q[k] for k in keep} for q in db.select("questions", newest_first=True)
             if q["logged_by"].strip().lower() == name]
+
+
+# ── Ezra ──────────────────────────────────────────────────────────────────────
+
+@router.post("/chat")
+def chat(body: ChatRequest, role: str = Depends(require_team)):
+    """Ezra: answer a team member's question from the knowledge base, with its sources."""
+    return ezra.answer(body.question, [turn.model_dump() for turn in body.history])

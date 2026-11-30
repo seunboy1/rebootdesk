@@ -8,7 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 import auth
 from main import app
-from services import db
+from services import db, ezra
 
 
 @pytest.fixture(autouse=True)
@@ -16,6 +16,7 @@ def clean_db():
     for rows in db._mem.values():
         rows.clear()
     auth.WRONG_PASSCODES.clear()
+    ezra.refresh()
 
 
 @pytest.fixture

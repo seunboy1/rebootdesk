@@ -1,4 +1,4 @@
-from typing import Literal
+from typing import List, Literal
 
 from pydantic import BaseModel, Field
 
@@ -20,3 +20,13 @@ class QuestionIn(BaseModel):
     desk: Literal[DESKS]
     follow_up: Literal[FOLLOW_UPS]
     attendee_contact: str = Field(default="", max_length=200)
+
+
+class ChatTurn(BaseModel):
+    me: bool  # True for the team member's message, False for Ezra's
+    text: str = Field(max_length=2000)
+
+
+class ChatRequest(BaseModel):
+    question: str = Field(min_length=1, max_length=500)
+    history: List[ChatTurn] = Field(default=[], max_length=8)
