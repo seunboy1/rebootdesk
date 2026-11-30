@@ -2,7 +2,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from config import get_settings
-from routers import team
+from routers import admin, team
 from services import db
 
 settings = get_settings()
@@ -29,6 +29,7 @@ app.add_middleware(
 )
 
 app.include_router(team.router)
+app.include_router(admin.router)
 
 
 @app.get("/health")

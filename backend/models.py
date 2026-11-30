@@ -30,3 +30,33 @@ class ChatTurn(BaseModel):
 class ChatRequest(BaseModel):
     question: str = Field(min_length=1, max_length=500)
     history: List[ChatTurn] = Field(default=[], max_length=8)
+
+
+# ── Admin ─────────────────────────────────────────────────────────────────────
+
+class LinkIn(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    description: str = Field(default="", max_length=300)
+    cat: str = Field(min_length=1, max_length=40)
+    url: str = Field(min_length=1, max_length=500)  # an address starting with # opens a form inside RebootDesk
+    active: bool = True
+
+
+class AnnouncementIn(BaseModel):
+    title: str = Field(min_length=1, max_length=150)
+    message: str = Field(min_length=1, max_length=2000)
+    active: bool = True
+
+
+class KnowledgeIn(BaseModel):
+    """One thing Ezra knows."""
+    question: str = Field(min_length=3, max_length=500)
+    answer: str = Field(min_length=1, max_length=3000)
+    source: str = Field(default="Admin", max_length=60)
+    section: str = Field(default="", max_length=100)
+
+
+class AnswerIn(BaseModel):
+    answer: str = Field(min_length=1, max_length=3000)
+    answered_by: str = Field(min_length=2, max_length=80)
+    teach: bool = True  # also add the answer to what Ezra knows
