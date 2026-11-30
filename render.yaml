@@ -1,0 +1,24 @@
+# Render reads this to create the backend service. Secret values are typed into Render, never kept here.
+services:
+  - type: web
+    name: rebootdesk
+    runtime: python
+    plan: starter        # the smallest paid plan: it never sleeps
+    region: frankfurt    # same region as the Supabase database
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT   # one worker: sign-in limits and Ezra's memory live in it
+    healthCheckPath: /health
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: FRONTEND_URL
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false
