@@ -3,7 +3,7 @@ services:
   - type: web
     name: rebootdesk
     runtime: python
-    plan: starter        # the smallest paid plan: it never sleeps
+    plan: free           # switch to "starter" (never sleeps) once a card is on the Render account
     region: frankfurt    # same region as the Supabase database
     rootDir: backend
     buildCommand: pip install -r requirements.txt
