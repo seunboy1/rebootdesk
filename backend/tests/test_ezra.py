@@ -171,3 +171,8 @@ def test_a_failed_model_does_not_take_its_backup_down_with_it(monkeypatch):
 def test_item_codes_are_kept_out_of_the_answer_text():
     r = ezra.reply("gates", [], K, A, L, ask=lambda s, m: "The doors open at 5 am daily. This answer is from the camp FAQ (K1).\nREFS: K1")
     assert r["answer"] == "The doors open at 5 am daily. This answer is from the camp FAQ."
+    r = ezra.reply("gates", [], K, A, L, ask=lambda s, m: "The doors open at 5 am daily. This answer is from K1.\nREFS: K1")
+    assert r["answer"] == "The doors open at 5 am daily."
+    k = [{"id": "1", "source": "General FAQ", "section": "", "question": "Who is security?", "answer": "Daniel (SEC001)."}]
+    r = ezra.reply("security", [], k, [], [], ask=lambda s, m: "Ask Daniel (SEC001).\nREFS: K1")
+    assert r["answer"] == "Ask Daniel (SEC001)."  # a contact's own code is not one of ours

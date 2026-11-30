@@ -139,6 +139,7 @@ def reply(question: str, history: List[dict], knowledge: List[dict], announcemen
     if text:
         answer, refs = parse_reply(text)
         answer = re.sub(r"\s*\((?:[KAL]\d+[,\s]*)+\)", "", answer)  # a stray "(K17)" means nothing to the team member
+        answer = re.sub(r"(?:^|(?<=[.!?]))[^.!?]*(?<![A-Za-z])[KAL]\d+\b[^.!?]*[.!?]", "", answer).strip()  # nor "This is from K17."
 
         def cited(letter: str, items: List[dict]) -> List[dict]:
             # a ref to an item that doesn't exist is dropped
