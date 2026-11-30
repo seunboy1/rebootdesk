@@ -116,11 +116,12 @@ def _grounded(answer: str, allowed: str) -> bool:
 
 def parse_reply(text: str) -> Tuple[str, List[str]]:
     """'Gates open at 5 am.\\nREFS: K1, L2' -> ('Gates open at 5 am.', ['K1', 'L2']). No REFS line means no refs."""
-    lines = text.strip().splitlines()
-    last = re.match(r"^\W*refs\s*:(.*)$", lines[-1], re.I) if lines else None
-    if not last:
+    found = list(re.finditer(r"(?<![A-Za-z])refs\s*:([^\n]*)", text, re.I))
+    # it only counts at the very end, on its own line or after the last sentence
+    if not found or text[found[-1].end():].strip():
         return text.strip(), []
-    return "\n".join(lines[:-1]).strip(), re.findall(r"[KAL]\d+|PUBLIC", last.group(1).upper())
+    last = found[-1]
+    return text[:last.start()].rstrip(" *_`\n"), re.findall(r"[KAL]\d+|PUBLIC", last.group(1).upper())
 
 
 def reply(question: str, history: List[dict], knowledge: List[dict], announcements: List[dict], links: List[dict],

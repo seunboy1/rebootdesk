@@ -34,12 +34,12 @@ const RESOURCES = {
     ],
   },
   announcements: {
-    title: 'Announcements', subtitle: 'Updates every team member sees. Ezra knows them too.',
+    title: 'Announcements', subtitle: 'Updates every team member sees. New ones run in the moving bar for a day; important ones stay there. Ezra knows them too.',
     one: 'announcement', cols: s.cA, head: ['Title', 'Message', 'Status', 'Actions'],
-    empty: { title: '', message: '', active: true },
-    fields: [['title', 'Title'], ['message', 'Message', 'textarea'], ['active', 'Show to the team', 'check']],
+    empty: { title: '', message: '', active: true, important: false },
+    fields: [['title', 'Title'], ['message', 'Message', 'textarea'], ['important', 'Important: keep it in the moving bar on the team page', 'check'], ['active', 'Show to the team', 'check']],
     cells: r => [
-      <div key="t"><span className={s.name}>{r.title}</span><span className={s.desc}>{lagosTime(r.created_at)}</span></div>,
+      <div key="t"><span className={s.name}>{r.title}</span><span className={s.desc}>{lagosTime(r.created_at)}{r.important && ' · Important'}</span></div>,
       <div key="m" data-l="Message"><span className={s.text}>{r.message}</span></div>,
       <div key="s"><span className={`${s.status} ${r.active ? s.sOk : s.sHidden}`}>{r.active ? 'Visible' : 'Hidden'}</span></div>,
     ],

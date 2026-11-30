@@ -50,7 +50,7 @@ def get_links(role: str = Depends(require_team)):
 @router.get("/announcements")
 def get_announcements(role: str = Depends(require_team)):
     rows = db.select("announcements", newest_first=True, active=True)
-    return [{k: a[k] for k in ("id", "title", "message", "created_at")} for a in rows]
+    return [{k: a[k] for k in ("id", "title", "message", "important", "created_at")} for a in rows]
 
 
 # ── Questions the desk could not answer ───────────────────────────────────────
@@ -65,11 +65,13 @@ def log_question(body: QuestionIn, role: str = Depends(require_team)):
 @router.get("/questions")
 def my_questions(logged_by: str, role: str = Depends(require_team)):
     """One member's questions, newest first. The attendee's contact is left out."""
-    name = logged_by.strip().lower()
+    def same(text: str) -> str:
+        return " ".join(text.split()).lower()  # "Tolu  Ade" and " tolu ade" are the same person
+    name = same(logged_by)
     keep = ("id", "question", "desk", "status", "answer", "answered_by", "created_at", "answered_at")
     # shortcut: reads every question to filter by name; move the filter into SQL past a few thousand rows
     return [{k: q[k] for k in keep} for q in db.select("questions", newest_first=True)
-            if q["logged_by"].strip().lower() == name]
+            if same(q["logged_by"]) == name]
 
 
 # ── Ezra ──────────────────────────────────────────────────────────────────────

@@ -23,3 +23,8 @@ def test_only_visible_announcements_newest_first(client, team):
     db.insert("announcements", {"title": "hidden", "message": "m", "active": False})
     db.insert("announcements", {"title": "new", "message": "m", "active": True})
     assert [a["title"] for a in client.get("/announcements", headers=team).json()] == ["new", "old"]
+
+
+def test_my_questions_ignores_extra_spaces_inside_a_name(client, team):
+    client.post("/questions", json={**Q, "logged_by": "Tolu  Ade"}, headers=team)
+    assert len(client.get("/questions", params={"logged_by": "tolu ade"}, headers=team).json()) == 1

@@ -138,3 +138,9 @@ def test_ezra_keeps_its_last_good_copy_when_the_database_fails(client, team, mon
     monkeypatch.setattr(db, "select", down)
     r = client.post("/chat", json=body, headers=team)
     assert r.status_code == 200 and r.json()["answer"] == "Yes, inside the venue premises."
+
+
+def test_refs_on_the_same_line_as_the_answer_still_count():
+    assert ezra.parse_reply("Gates open at 5 am. REFS: K1") == ("Gates open at 5 am.", ["K1"])
+    assert ezra.parse_reply("Gates open at 5 am.\n\n**REFS: K1, L2**") == ("Gates open at 5 am.", ["K1", "L2"])
+    assert ezra.parse_reply("He prefers tea.") == ("He prefers tea.", [])  # "prefers" is not a REFS line

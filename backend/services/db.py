@@ -16,14 +16,14 @@ settings = get_settings()
 # every row also has id and created_at
 TABLES = {
     "links": ["name", "description", "cat", "url", "active"],
-    "announcements": ["title", "message", "active"],
+    "announcements": ["title", "message", "active", "important"],
     "knowledge": ["source", "section", "question", "answer"],
     "questions": ["question", "logged_by", "desk", "follow_up", "attendee_contact",
                   "status", "answer", "answered_by", "answered_at"],
 }
-_TYPES = {"active": "boolean not null default true", "status": "text not null default 'open'", "answered_at": "timestamptz"}
+_TYPES = {"active": "boolean not null default true", "important": "boolean not null default false", "status": "text not null default 'open'", "answered_at": "timestamptz"}
 _TEXT = "text not null default ''"
-_MEM_DEFAULTS = {"active": True, "status": "open", "answered_at": None}
+_MEM_DEFAULTS = {"active": True, "important": False, "status": "open", "answered_at": None}
 
 _mem = {table: [] for table in TABLES}
 
@@ -74,6 +74,8 @@ def init() -> None:
         cols = ", ".join(f"{c} {_TYPES.get(c, _TEXT)}" for c in columns)
         _run(f"create table if not exists {table} (id text primary key, {cols}, "
              f"created_at timestamptz not null default now(), seq bigint generated always as identity)")
+        for c in columns:  # a column added in a later version reaches a table that already exists
+            _run(f"alter table {table} add column if not exists {c} {_TYPES.get(c, _TEXT)}")
         # Supabase also serves tables over its own public API; with this on and no policies, only this backend can read them
         _run(f"alter table {table} enable row level security")
 

@@ -67,3 +67,29 @@ def test_blank_text_is_refused(client, team, admin):
 
 def test_health_says_where_the_data_is_kept(client):
     assert client.get("/health").json() == {"status": "ok", "store": "memory"}
+
+
+# ── Asked for by the owner after the first build ─────────────────────────────
+
+def test_a_failed_teaching_reopens_the_question_so_the_lead_can_retry(client, team, admin, monkeypatch):
+    qid = client.post("/questions", json=Q, headers=team).json()["id"]
+    real_insert = db.insert
+
+    def broken(table, data):
+        if table == "knowledge":
+            raise RuntimeError("database hiccup")
+        return real_insert(table, data)
+    monkeypatch.setattr(db, "insert", broken)
+    body = {"answer": "Yes.", "answered_by": "Deborah"}
+    assert client.put(f"/admin/questions/{qid}/answer", json=body, headers=admin).status_code == 503
+    assert db.select("questions", id=qid)[0]["status"] == "open"
+    monkeypatch.setattr(db, "insert", real_insert)
+    assert client.put(f"/admin/questions/{qid}/answer", json=body, headers=admin).status_code == 200
+    assert len(db.select("knowledge")) == 1
+
+
+def test_important_announcements_are_marked_for_the_moving_bar(client, team, admin):
+    client.post("/admin/announcements", json={"title": "Routine", "message": "m"}, headers=admin)
+    client.post("/admin/announcements", json={"title": "Gate change", "message": "m", "important": True}, headers=admin)
+    got = {a["title"]: a["important"] for a in client.get("/announcements", headers=team).json()}
+    assert got == {"Gate change": True, "Routine": False}

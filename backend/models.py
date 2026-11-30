@@ -51,6 +51,7 @@ class AnnouncementIn(BaseModel):
     title: str = Field(min_length=1, max_length=150)
     message: str = Field(min_length=1, max_length=2000)
     active: bool = True
+    important: bool = False  # important ones stay in the moving bar on the team page
 
 
 class KnowledgeIn(BaseModel):

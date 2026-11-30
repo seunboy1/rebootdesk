@@ -44,6 +44,7 @@ function Directory({ signOut }) {
   const [links, setLinks] = useState([])
   const [announcements, setAnnouncements] = useState([])
   const [loadError, setLoadError] = useState('')
+  const [loaded, setLoaded] = useState(false)
   const [q, setQ] = useState('')
   const [cat, setCat] = useState('all')
   const [listMode, setListMode] = useState(false)
@@ -69,13 +70,20 @@ function Directory({ signOut }) {
     const tab = window.location.hash.slice(1)
     if (VIEWS.some(v => v[0] === tab)) setView(tab)
     Promise.all([fetchLinks(), fetchAnnouncements()])
-      .then(([l, a]) => { setLinks(l); setAnnouncements(a) })
+      .then(([l, a]) => { setLinks(l); setAnnouncements(a); setLoaded(true) })
       .catch(() => setLoadError("We couldn't load the links. Check your connection and reload the page."))
   }, [])
 
+  // new announcements and answers arrive by themselves: on opening a tab, and every minute while the page is open
+  function refresh() {
+    fetchAnnouncements().then(setAnnouncements).catch(() => {})
+    const who = localStorage.getItem('rd_name') || ''
+    if (who.trim().length >= 2) fetchMyQuestions(who).then(setMine).catch(() => {})
+  }
   useEffect(() => {
-    if (view === 'questions' && name.trim().length >= 2) fetchMyQuestions(name).then(setMine).catch(() => {})
-    if (view === 'announcements') fetchAnnouncements().then(setAnnouncements).catch(() => {})
+    refresh()
+    const timer = setInterval(refresh, 60000)
+    return () => clearInterval(timer)
   }, [view])
 
   function say(text) {
@@ -83,6 +91,10 @@ function Directory({ signOut }) {
     setTimeout(() => setToast(''), 2400)
   }
   const copy = text => copyText(text).then(() => say('✓ Copied')).catch(() => say(text))
+
+  // the moving bar is for what a member must not miss: anything marked important, and anything posted in the last day
+  const DAY = 24 * 60 * 60 * 1000
+  const headline = announcements.filter(a => a.important || Date.now() - new Date(a.created_at).getTime() < DAY)
 
   const cats = [...new Set(links.map(l => l.cat))]
   const needle = q.toLowerCase()
@@ -98,12 +110,15 @@ function Directory({ signOut }) {
       await logQuestion({ ...form, logged_by: name })
       localStorage.setItem('rd_name', name.trim())
       setForm({ ...EMPTY_QUESTION, desk: form.desk })
-      setMine(await fetchMyQuestions(name))
       say('Logged. The online desk can see it now.')
     } catch (err) {
       setFormError(err.message)
+      setSaving(false)
+      return
     }
     setSaving(false)
+    // the question is saved; if the list can't refresh right now it catches up within a minute
+    fetchMyQuestions(name).then(setMine).catch(() => {})
   }
 
   function logFromEzra(question) {
@@ -124,7 +139,7 @@ function Directory({ signOut }) {
   }
 
   return (
-    <div className={`${s.page} ${view === 'questions' ? s.formView : ''}`}>
+    <div className={s.page}>
       <Head><title>Reboot Info Desk</title></Head>
       <i className={s.blob} />
       <div className={s.wrap}>
@@ -141,13 +156,13 @@ function Directory({ signOut }) {
 
         {view === 'links' && (
           <>
-            {announcements.length > 0 && (
+            {headline.length > 0 && (
               <div className={s.annBar}>
                 <div className={s.annLabel}><Icon name="news" /><span>Announcements</span></div>
                 <div className={s.annWin}>
                   <div className={s.annMove}>
                     {/* shown twice so the moving text loops without a gap */}
-                    {[0, 1].map(n => announcements.map(a => (
+                    {[0, 1].map(n => headline.map(a => (
                       <span key={`${n}-${a.id}`} aria-hidden={n === 1}><b>{a.title}</b><span>{a.message}</span></span>
                     )))}
                   </div>
@@ -173,7 +188,7 @@ function Directory({ signOut }) {
             </div>
 
             {loadError && <p className={s.empty} role="alert">{loadError}</p>}
-            {!loadError && filtered.length === 0 && <p className={s.empty}>{links.length ? 'Nothing found. Try a different search.' : 'Loading links…'}</p>}
+            {!loadError && filtered.length === 0 && <p className={s.empty}>{links.length ? 'Nothing found. Try a different search.' : loaded ? 'No links available yet.' : 'Loading links…'}</p>}
             <div className={`${s.grid} ${listMode ? s.list : ''}`}>
               {filtered.map(link => {
                 // an address starting with # is a form inside RebootDesk, such as "Log a question"
@@ -205,7 +220,7 @@ function Directory({ signOut }) {
             {announcements.length === 0 && <p className={s.empty}>No announcements at this time.</p>}
             <div className={s.cards}>
               {announcements.map(a => (
-                <div key={a.id} className={s.card}><h3>{a.title}</h3><p>{a.message}</p><div className={s.meta}>{lagosTime(a.created_at)}</div></div>
+                <div key={a.id} className={s.card}><div className={s.hd}><h3>{a.title}</h3>{a.important && <span className={`${s.pill} ${s.new}`}>Important</span>}</div><p>{a.message}</p><div className={s.meta}>{lagosTime(a.created_at)}</div></div>
               ))}
             </div>
           </>

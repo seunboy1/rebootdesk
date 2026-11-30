@@ -60,7 +60,12 @@ def answer_question(question_id: str, body: AnswerIn):
     if not question:
         raise HTTPException(status_code=409, detail="This question has already been answered.")
     if body.teach:
-        db.insert("knowledge", {"source": "Online desk", "section": "",
-                                "question": question["question"], "answer": question["answer"]})
+        try:
+            db.insert("knowledge", {"source": "Online desk", "section": "",
+                                    "question": question["question"], "answer": question["answer"]})
+        except Exception:
+            # put the question back as it was, so the lead can simply press Save again
+            db.update("questions", question_id, {"status": "open", "answer": "", "answered_by": "", "answered_at": None})
+            raise HTTPException(status_code=503, detail="We couldn't save that. Please try again.")
         ezra.refresh()
     return {"ok": True}
