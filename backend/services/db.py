@@ -1,0 +1,134 @@
+"""The only file that talks to the database.
+
+Four tables, all read and written through the same few functions. With
+DATABASE_URL=memory the same functions run on plain lists, for tests and
+local preview.
+"""
+import uuid
+from datetime import datetime, timezone
+from functools import lru_cache
+from typing import List, Optional
+
+from config import get_settings
+
+settings = get_settings()
+
+# every row also has id and created_at
+TABLES = {
+    "links": ["name", "description", "cat", "url", "active"],
+    "announcements": ["title", "message", "active"],
+    "knowledge": ["source", "section", "question", "answer"],
+    "questions": ["question", "logged_by", "desk", "follow_up", "attendee_contact",
+                  "status", "answer", "answered_by", "answered_at"],
+}
+_TYPES = {"active": "boolean not null default true", "status": "text not null default 'open'", "answered_at": "timestamptz"}
+_TEXT = "text not null default ''"
+_MEM_DEFAULTS = {"active": True, "status": "open", "answered_at": None}
+
+_mem = {table: [] for table in TABLES}
+
+
+def _check(table: str, columns=()) -> None:
+    """Names go into the SQL text, so only names from TABLES are allowed. Values always go as parameters."""
+    if table not in TABLES:
+        raise ValueError(f"Unknown table: {table}")
+    for column in columns:
+        if column != "id" and column not in TABLES[table]:
+            raise ValueError(f"Unknown column: {table}.{column}")
+
+
+def _in_memory() -> bool:
+    return settings.database_url == "memory"
+
+
+@lru_cache(maxsize=1)
+def _pool():
+    from psycopg.rows import dict_row
+    from psycopg_pool import ConnectionPool
+    # prepare_threshold=None: Supabase's pooler hands each statement to any connection, which breaks prepared statements
+    return ConnectionPool(settings.database_url, min_size=1, max_size=5, timeout=10, open=True,
+                          kwargs={"row_factory": dict_row, "prepare_threshold": None, "autocommit": True})
+
+
+def _run(sql: str, params=()) -> List[dict]:
+    with _pool().connection() as conn:
+        cur = conn.execute(sql, params)
+        return cur.fetchall() if cur.description else []
+
+
+def _row(row: dict) -> dict:
+    """Dates leave as ISO text in UTC; the ordering column stays inside."""
+    out = {k: v for k, v in row.items() if k != "seq"}
+    for key in ("created_at", "answered_at"):
+        if isinstance(out.get(key), datetime):
+            out[key] = out[key].astimezone(timezone.utc).isoformat()
+    return out
+
+
+def init() -> None:
+    """Create the tables on first run."""
+    if _in_memory():
+        return
+    for table, columns in TABLES.items():
+        cols = ", ".join(f"{c} {_TYPES.get(c, _TEXT)}" for c in columns)
+        _run(f"create table if not exists {table} (id text primary key, {cols}, "
+             f"created_at timestamptz not null default now(), seq bigint generated always as identity)")
+
+
+def select(table: str, newest_first: bool = False, **equals) -> List[dict]:
+    _check(table, equals)
+    if _in_memory():
+        rows = [dict(r) for r in _mem[table] if all(r[k] == v for k, v in equals.items())]
+        return rows[::-1] if newest_first else rows
+    where = " and ".join(f"{k} = %s" for k in equals)
+    sql = f"select * from {table}" + (f" where {where}" if where else "") + f" order by seq {'desc' if newest_first else 'asc'}"
+    return [_row(r) for r in _run(sql, list(equals.values()))]
+
+
+def insert(table: str, data: dict) -> str:
+    _check(table, data)
+    row_id = str(uuid.uuid4())
+    if _in_memory():
+        defaults = {c: _MEM_DEFAULTS.get(c, "") for c in TABLES[table]}
+        _mem[table].append({"id": row_id, **defaults, **data, "created_at": datetime.now(timezone.utc).isoformat()})
+        return row_id
+    columns = ["id", *data]
+    _run(f"insert into {table} ({', '.join(columns)}) values ({', '.join(['%s'] * len(columns))})", [row_id, *data.values()])
+    return row_id
+
+
+def update(table: str, row_id: str, data: dict) -> bool:
+    """False when there is no such row."""
+    _check(table, data)
+    if _in_memory():
+        for row in _mem[table]:
+            if row["id"] == row_id:
+                row.update(data)
+                return True
+        return False
+    sets = ", ".join(f"{k} = %s" for k in data)
+    return bool(_run(f"update {table} set {sets} where id = %s returning id", [*data.values(), row_id]))
+
+
+def delete(table: str, row_id: str) -> bool:
+    _check(table)
+    if _in_memory():
+        before = len(_mem[table])
+        _mem[table][:] = [r for r in _mem[table] if r["id"] != row_id]
+        return len(_mem[table]) < before
+    return bool(_run(f"delete from {table} where id = %s returning id", [row_id]))
+
+
+def answer_question(row_id: str, answer: str, answered_by: str) -> Optional[dict]:
+    """Mark an open question answered. None if it was not open, so two leads can't both answer it."""
+    if _in_memory():
+        for row in _mem["questions"]:
+            if row["id"] == row_id and row["status"] == "open":
+                row.update(status="answered", answer=answer, answered_by=answered_by,
+                           answered_at=datetime.now(timezone.utc).isoformat())
+                return dict(row)
+        return None
+    # one statement, so the database itself decides which of two simultaneous answers wins
+    rows = _run("update questions set status = 'answered', answer = %s, answered_by = %s, answered_at = now() "
+                "where id = %s and status = 'open' returning *", [answer, answered_by, row_id])
+    return _row(rows[0]) if rows else None
