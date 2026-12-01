@@ -46,7 +46,7 @@ const RESOURCES = {
     ],
   },
   giving: {
-    title: 'Giving', subtitle: 'Bank accounts on the Giving tab. Ezra gives out these details too, so a change here reaches Ezra at once. Online giving links are managed under Links (category Giving).',
+    title: 'Giving', subtitle: 'Bank accounts on the Giving tab. Ezra gives out these details too, so a change here reaches Ezra at once.',
     one: 'account', cols: s.cA, head: ['Bank', 'Account', 'Status', 'Actions'],
     empty: { bank: '', account_name: '', account_number: '', note: '', active: true },
     fields: [['bank', 'Bank'], ['account_name', 'Account name'], ['account_number', 'Account number'], ['note', 'Note (optional)'], ['active', 'Show to the team', 'check']],

@@ -304,12 +304,6 @@ function Directory({ signOut }) {
                 </div>
               ))}
             </div>
-            {links.some(l => l.cat === 'Giving') && (
-              <>
-                <div className={s.sec}><Icon name="link" />Give online</div>
-                <div className={s.grid}>{links.filter(l => l.cat === 'Giving').map(tile)}</div>
-              </>
-            )}
           </>
         )}
 
