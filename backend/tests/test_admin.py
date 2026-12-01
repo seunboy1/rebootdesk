@@ -129,3 +129,19 @@ def test_important_announcements_are_marked_for_the_moving_bar(client, team, adm
     client.post("/admin/announcements", json={"title": "Gate change", "message": "m", "important": True}, headers=admin)
     got = {a["title"]: a["important"] for a in client.get("/announcements", headers=team).json()}
     assert got == {"Gate change": True, "Routine": False}
+
+
+def test_giving_accounts_are_managed_shown_and_known_to_ezra(client, team, admin, monkeypatch):
+    seen = {}
+    monkeypatch.setattr(ezra, "_ask_models", lambda s, m: seen.update(s=s) or None)
+    monkeypatch.setattr(ezra, "_providers", lambda: [("u", "k", "m")])
+    account = {"bank": "ACCESS BANK", "account_name": "Celebration Church Rebootcamp Account", "account_number": "1911730079"}
+    gid = client.post("/admin/giving", json=account, headers=admin).json()["id"]
+    assert client.get("/giving", headers=team).json() == [{"id": gid, **account, "note": ""}]
+    client.post("/chat", json={"question": "account number?"}, headers=team)
+    assert "1911730079" in seen["s"] and "ACCESS BANK" in seen["s"]
+    assert client.put(f"/admin/giving/{gid}", json={**account, "active": False}, headers=admin).status_code == 200
+    assert client.get("/giving", headers=team).json() == []
+    client.post("/chat", json={"question": "account number?"}, headers=team)
+    assert "1911730079" not in seen["s"]  # a hidden account is not given out by Ezra either
+    assert client.post("/admin/giving", json={**account, "account_number": ""}, headers=admin).status_code == 422

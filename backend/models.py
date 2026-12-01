@@ -100,6 +100,15 @@ class AnnouncementIn(BaseModel):
     important: bool = False  # important ones stay in the moving bar on the team page
 
 
+class GivingIn(BaseModel):
+    """A bank account attendees can give to, shown on the Giving tab."""
+    bank: str = Field(min_length=1, max_length=80)
+    account_name: str = Field(min_length=1, max_length=150)
+    account_number: str = Field(min_length=1, max_length=40)
+    note: str = Field(default="", max_length=300)
+    active: bool = True
+
+
 class KnowledgeIn(BaseModel):
     """One thing Ezra knows."""
     question: str = Field(min_length=3, max_length=500)

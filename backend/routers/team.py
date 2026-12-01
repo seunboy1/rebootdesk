@@ -55,6 +55,14 @@ def get_announcements(role: str = Depends(require_team)):
     return [{k: a[k] for k in ("id", "title", "message", "important", "created_at")} for a in rows]
 
 
+# ── Giving ────────────────────────────────────────────────────────────────────
+
+@router.get("/giving")
+def get_giving(role: str = Depends(require_team)):
+    """The bank accounts on the Giving tab, hidden ones left out."""
+    return [{k: g[k] for k in ("id", "bank", "account_name", "account_number", "note")} for g in db.select("giving", active=True)]
+
+
 # ── Questions the desk could not answer ───────────────────────────────────────
 
 @router.post("/questions", status_code=201)

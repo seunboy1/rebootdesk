@@ -1,6 +1,6 @@
 """The only file that talks to the database.
 
-Four tables, all read and written through the same few functions. With
+The tables are all read and written through the same few functions. With
 DATABASE_URL=memory the same functions run on plain lists, for tests and
 local preview.
 """
@@ -18,6 +18,7 @@ TABLES = {
     "links": ["name", "description", "cat", "url", "active"],
     "announcements": ["title", "message", "active", "important"],
     "knowledge": ["source", "section", "question", "answer"],
+    "giving": ["bank", "account_name", "account_number", "note", "active"],
     "questions": ["question", "logged_by", "desk", "attendee_name", "follow_up", "contact_type", "attendee_contact",
                   "status", "answer", "answered_by", "answered_at", "teach_status"],
     # photo is the picture itself, as text; has_photo lets the list say there is one without carrying it

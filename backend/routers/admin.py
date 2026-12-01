@@ -7,7 +7,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException
 
 from auth import require_admin
-from models import AnnouncementIn, AnswerIn, KnowledgeIn, LinkIn
+from models import AnnouncementIn, AnswerIn, GivingIn, KnowledgeIn, LinkIn
 from services import db, ezra
 
 router = APIRouter(prefix="/admin", dependencies=[Depends(require_admin)])
@@ -45,6 +45,7 @@ def _manage(resource: str, Body, newest_first: bool = False) -> None:
 _manage("links", LinkIn)
 _manage("announcements", AnnouncementIn, newest_first=True)
 _manage("knowledge", KnowledgeIn)
+_manage("giving", GivingIn)
 
 
 # ── Questions logged at the desks ─────────────────────────────────────────────

@@ -2,7 +2,7 @@
 
     python -m scripts.seed ../docs/seed
 
-The folder holds knowledge.json and links.json. They are kept out of the
+The folder holds knowledge.json, links.json and giving.json (optional). They are kept out of the
 repository because they contain phone numbers and team-only links. A table
 that already has rows is left alone, so running this twice is safe.
 """
@@ -15,8 +15,9 @@ from services import db
 
 def seed(folder: str) -> dict:
     added = {}
-    for table in ("knowledge", "links"):
-        rows = json.loads((Path(folder) / f"{table}.json").read_text(encoding="utf-8"))
+    for table in ("knowledge", "links", "giving"):
+        file = Path(folder) / f"{table}.json"
+        rows = json.loads(file.read_text(encoding="utf-8")) if file.exists() else []
         if db.select(table):
             rows = []
         for row in rows:

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import Head from 'next/head'
-import { fetchLinks, fetchAnnouncements, logQuestion, fetchMyQuestions, fetchLost, logLostItem, addLostPhoto, collectLostItem, lostPhotoUrl } from '../lib/api'
+import { fetchLinks, fetchAnnouncements, fetchGiving, logQuestion, fetchMyQuestions, fetchLost, logLostItem, addLostPhoto, collectLostItem, lostPhotoUrl } from '../lib/api'
 import { DESKS, FOLLOW_UPS, CONTACT_TAKEN, SESSIONS, LOST_FORM_URL, LOST_SHEET_URL } from '../lib/constants'
 import { copyText, ensureProtocol, lagosTime, shrinkPhoto } from '../lib/utils'
 import Gate from '../components/Gate'
@@ -37,7 +37,7 @@ const Logo = () => (
   </span>
 )
 
-const VIEWS = [['links', 'link', 'Links'], ['announcements', 'news', 'Announcements'], ['questions', 'question', 'Questions'], ['lost', 'box', 'Lost & Found']]
+const VIEWS = [['links', 'link', 'Links'], ['announcements', 'news', 'Announcements'], ['questions', 'question', 'Questions'], ['lost', 'box', 'Lost & Found'], ['giving', 'giving', 'Giving']]
 const EMPTY_ITEM = { name: '', session: SESSIONS[0], description: '', photo: '' }
 const EMPTY_QUESTION = { desk: DESKS[0], attendee_name: '', question: '', follow_up: FOLLOW_UPS[0], contact_type: 'phone', attendee_contact: '' }
 
@@ -45,6 +45,7 @@ function Directory({ signOut }) {
   const [view, setView] = useState('links')
   const [links, setLinks] = useState([])
   const [announcements, setAnnouncements] = useState([])
+  const [accounts, setAccounts] = useState(null) // null until loaded
   const [loadError, setLoadError] = useState('')
   const [loaded, setLoaded] = useState(false)
   const [q, setQ] = useState('')
@@ -80,6 +81,7 @@ function Directory({ signOut }) {
     Promise.all([fetchLinks(), fetchAnnouncements()])
       .then(([l, a]) => { setLinks(l); setAnnouncements(a); setLoaded(true) })
       .catch(() => setLoadError("We couldn't load the links. Check your connection and reload the page."))
+    fetchGiving().then(setAccounts).catch(() => setAccounts([]))
   }, [])
 
   const loadItems = () => fetchLost().then(rows => { setItems(rows); setItemsLoaded(true) }).catch(() => {})
@@ -112,6 +114,27 @@ function Directory({ signOut }) {
   const filtered = links.filter(l =>
     (cat === 'all' || l.cat === cat) && (!q || `${l.name} ${l.description} ${l.cat}`.toLowerCase().includes(needle))
   )
+
+  // an address starting with # is a form inside RebootDesk, such as "Log a question"
+  const tile = link => {
+    const inApp = link.url.startsWith('#')
+    return (
+      <div key={link.id} className={s.tile}>
+        <div className={s.tileHead}>
+          <span className={s.tileIcon}><Icon name={link.cat} /></span>
+          <span>{link.cat}</span>
+        </div>
+        <h3>{link.name}</h3>
+        {link.description && <p>{link.description}</p>}
+        <div className={s.actions}>
+          {inApp
+            ? <button className={`${s.btn} ${s.btnMain}`} onClick={() => { setView(link.url.slice(1)); window.scrollTo(0, 0) }}>Open form</button>
+            : <button className={`${s.btn} ${s.btnMain}`} onClick={() => setModal(link)}>QR Code</button>}
+          <button className={s.btn} onClick={() => copy(inApp ? `${window.location.origin}/${link.url}` : ensureProtocol(link.url))}>Copy Link</button>
+        </div>
+      </div>
+    )
+  }
 
   async function submitQuestion(e) {
     e.preventDefault()
@@ -244,26 +267,7 @@ function Directory({ signOut }) {
             {loadError && <p className={s.empty} role="alert">{loadError}</p>}
             {!loadError && filtered.length === 0 && <p className={s.empty}>{links.length ? 'Nothing found. Try a different search.' : loaded ? 'No links available yet.' : 'Loading links…'}</p>}
             <div className={`${s.grid} ${listMode ? s.list : ''}`}>
-              {filtered.map(link => {
-                // an address starting with # is a form inside RebootDesk, such as "Log a question"
-                const inApp = link.url.startsWith('#')
-                return (
-                  <div key={link.id} className={s.tile}>
-                    <div className={s.tileHead}>
-                      <span className={s.tileIcon}><Icon name={link.cat} /></span>
-                      <span>{link.cat}</span>
-                    </div>
-                    <h3>{link.name}</h3>
-                    {link.description && <p>{link.description}</p>}
-                    <div className={s.actions}>
-                      {inApp
-                        ? <button className={`${s.btn} ${s.btnMain}`} onClick={() => { setView(link.url.slice(1)); window.scrollTo(0, 0) }}>Open form</button>
-                        : <button className={`${s.btn} ${s.btnMain}`} onClick={() => setModal(link)}>QR Code</button>}
-                      <button className={s.btn} onClick={() => copy(inApp ? `${window.location.origin}/${link.url}` : ensureProtocol(link.url))}>Copy Link</button>
-                    </div>
-                  </div>
-                )
-              })}
+              {filtered.map(tile)}
             </div>
           </>
         )}
@@ -277,6 +281,35 @@ function Directory({ signOut }) {
                 <div key={a.id} className={s.card}><div className={s.hd}><h3>{a.title}</h3>{a.important && <span className={`${s.pill} ${s.new}`}>Important</span>}</div><p>{a.message}</p><div className={s.meta}>{lagosTime(a.created_at)}</div></div>
               ))}
             </div>
+          </>
+        )}
+
+        {view === 'giving' && (
+          <>
+            <div className={s.sec}><Icon name="giving" />Giving</div>
+            <p className={s.lead}>Read the account out, or tap Copy and send it to the attendee.</p>
+            {accounts === null && <p className={s.empty}>Loading accounts…</p>}
+            {accounts?.length === 0 && <p className={s.empty}>No bank accounts added yet.</p>}
+            <div className={s.cards}>
+              {accounts?.map(g => (
+                <div key={g.id} className={s.card}>
+                  <div className={s.hd}><h3>{g.bank}</h3></div>
+                  <div className={s.acctNo}>{g.account_number}</div>
+                  <p>{g.account_name}</p>
+                  {g.note && <div className={s.meta}>{g.note}</div>}
+                  <div className={s.actions}>
+                    <button className={`${s.btn} ${s.btnMain}`} onClick={() => copy(g.account_number)}>Copy number</button>
+                    <button className={s.btn} onClick={() => copy(`${g.account_name}\n${g.account_number}\n${g.bank}`)}>Copy all details</button>
+                  </div>
+                </div>
+              ))}
+            </div>
+            {links.some(l => l.cat === 'Giving') && (
+              <>
+                <div className={s.sec}><Icon name="link" />Give online</div>
+                <div className={s.grid}>{links.filter(l => l.cat === 'Giving').map(tile)}</div>
+              </>
+            )}
           </>
         )}
 

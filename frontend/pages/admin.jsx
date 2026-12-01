@@ -6,7 +6,7 @@ import { CONTACT_TAKEN } from '../lib/constants'
 import Gate from '../components/Gate'
 import s from '../styles/Admin.module.css'
 
-const SECTIONS = [['questions', '❓', 'Questions'], ['knowledge', '📖', "Ezra's Knowledge"], ['links', '🔗', 'Links & QR Codes'], ['announcements', '📢', 'Announcements']]
+const SECTIONS = [['questions', '❓', 'Questions'], ['knowledge', '📖', "Ezra's Knowledge"], ['links', '🔗', 'Links & QR Codes'], ['announcements', '📢', 'Announcements'], ['giving', '💝', 'Giving']]
 
 // The three kinds of content a lead manages. Each has a table and one add/edit form.
 const RESOURCES = {
@@ -45,11 +45,22 @@ const RESOURCES = {
       <div key="s"><span className={`${s.status} ${r.active ? s.sOk : s.sHidden}`}>{r.active ? 'Visible' : 'Hidden'}</span></div>,
     ],
   },
+  giving: {
+    title: 'Giving', subtitle: 'Bank accounts on the Giving tab. Ezra gives out these details too, so a change here reaches Ezra at once. Online giving links are managed under Links (category Giving).',
+    one: 'account', cols: s.cA, head: ['Bank', 'Account', 'Status', 'Actions'],
+    empty: { bank: '', account_name: '', account_number: '', note: '', active: true },
+    fields: [['bank', 'Bank'], ['account_name', 'Account name'], ['account_number', 'Account number'], ['note', 'Note (optional)'], ['active', 'Show to the team', 'check']],
+    cells: r => [
+      <div key="b"><span className={s.name}>{r.bank}</span><span className={s.desc}>{r.note}</span></div>,
+      <div key="a" data-l="Account"><span className={s.name}>{r.account_number}</span><span className={s.desc}>{r.account_name}</span></div>,
+      <div key="s"><span className={`${s.status} ${r.active ? s.sOk : s.sHidden}`}>{r.active ? 'Visible' : 'Hidden'}</span></div>,
+    ],
+  },
 }
 
 function Dashboard({ signOut }) {
   const [section, setSection] = useState('questions')
-  const [data, setData] = useState({ knowledge: [], links: [], announcements: [] })
+  const [data, setData] = useState({ knowledge: [], links: [], announcements: [], giving: [] })
   const [questions, setQuestions] = useState([])
   const [filter, setFilter] = useState('open')
   const [search, setSearch] = useState('')
@@ -143,7 +154,7 @@ function Dashboard({ signOut }) {
   }
 
   const openCount = questions.filter(q => q.status === 'open').length
-  const counts = { questions: openCount, knowledge: data.knowledge.length, links: data.links.length, announcements: data.announcements.length }
+  const counts = { questions: openCount, knowledge: data.knowledge.length, links: data.links.length, announcements: data.announcements.length, giving: data.giving.length }
   const shownQuestions = questions.filter(q => filter === 'all' || q.status === filter)
   const res = RESOURCES[section]
   const needle = search.toLowerCase()
@@ -263,7 +274,7 @@ function Dashboard({ signOut }) {
             {RESOURCES[modal.resource].fields.map(([key, label, kind]) => {
               const set = value => setModal({ ...modal, values: { ...modal.values, [key]: value } })
               if (kind === 'check') return <label key={key} className={s.checkRow}><input type="checkbox" checked={modal.values[key]} onChange={e => set(e.target.checked)} />{label}</label>
-              const optional = key === 'description' || key === 'section'
+              const optional = key === 'description' || key === 'section' || key === 'note'
               return (
                 <label key={key} className={s.lab}>{label}
                   {kind === 'textarea'

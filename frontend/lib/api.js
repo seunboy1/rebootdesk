@@ -33,6 +33,7 @@ export const wakeBackend = () => request('/health').catch(() => {})
 // Team
 export const fetchLinks = () => request('/links')
 export const fetchAnnouncements = () => request('/announcements')
+export const fetchGiving = () => request('/giving')
 export const askEzra = (question, history) => send('POST', '/chat', { question, history })
 export const logQuestion = (data) => send('POST', '/questions', data)
 export const fetchMyQuestions = (name) => request(`/questions?logged_by=${encodeURIComponent(name)}`)
@@ -48,7 +49,7 @@ export function lostPhotoUrl(id) {
   return `${API}/lost/${id}/photo${token ? `?token=${encodeURIComponent(token)}` : ''}`
 }
 
-// Admin. resource is 'links', 'announcements' or 'knowledge'
+// Admin. resource is 'links', 'announcements', 'knowledge' or 'giving'
 export const adminList = (resource) => request(`/admin/${resource}`)
 export const adminCreate = (resource, data) => send('POST', `/admin/${resource}`, data)
 export const adminUpdate = (resource, id, data) => send('PUT', `/admin/${resource}/${id}`, data)

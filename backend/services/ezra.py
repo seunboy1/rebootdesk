@@ -212,13 +212,20 @@ def _ask_models(system: str, messages: List[dict]) -> Optional[str]:
     return None
 
 
+def _giving(accounts: List[dict]) -> List[dict]:
+    """The Giving tab's bank accounts, as entries Ezra can cite, so an edit there reaches Ezra too."""
+    return [{"source": "Giving tab", "section": "Bank accounts", "question": f"What are the {g['bank']} account details for giving?",
+             "answer": f"Account name: {g['account_name']}. Account number: {g['account_number']} ({g['bank']}). {g['note']}".strip()}
+            for g in accounts]
+
+
 def _knowledge():
     """Loaded once and kept in memory, so a question never waits on the database."""
     with _lock:
         if _cache["data"] is None or (_cache["stale"] and time.time() >= _cache["retry_at"]):
             try:
-                _cache["data"] = (db.select("knowledge"), db.select("announcements", newest_first=True, active=True),
-                                  db.select("links", active=True))
+                _cache["data"] = (db.select("knowledge") + _giving(db.select("giving", active=True)),
+                                  db.select("announcements", newest_first=True, active=True), db.select("links", active=True))
                 _cache["stale"] = False
             except Exception:
                 if _cache["data"] is None:

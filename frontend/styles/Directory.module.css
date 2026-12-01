@@ -24,6 +24,10 @@
 .nav button svg { font-size: 16px; }
 .nav .navOn { background: var(--red); color: #fff; }
 
+/* Giving */
+.lead { color: var(--soft); font-size: 14px; margin: -4px 0 14px; }
+.acctNo { font-size: 26px; font-weight: 700; letter-spacing: .06em; font-variant-numeric: tabular-nums; margin: 6px 0 2px; }
+
 /* Announcements bar */
 .annBar { margin-top: 22px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; display: flex; align-items: center; overflow: hidden; }
 .annLabel { flex: none; display: flex; align-items: center; gap: 8px; background: var(--red); font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; padding: 15px 16px; }
