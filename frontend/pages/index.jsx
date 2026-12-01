@@ -33,7 +33,7 @@ const Icon = ({ name }) => {
 
 const Logo = () => (
   <span className={s.logo}>
-    <svg viewBox="0 0 88 40"><path d="M8 20C8 6 24 6 32 20S48 34 56 20S80 6 80 20C80 34 64 34 56 20S40 6 32 20S8 34 8 20Z" /></svg>
+    <svg viewBox="0 0 88 40"><path pathLength="260" d="M8 20C8 6 24 6 32 20S48 34 56 20S80 6 80 20C80 34 64 34 56 20S40 6 32 20S8 34 8 20Z" /></svg>
   </span>
 )
 
