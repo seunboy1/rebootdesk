@@ -181,7 +181,7 @@ a.btn { display: inline-block; }
   /* navigation becomes the bottom tab bar */
   .nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 15; margin: 0; gap: 0; background: #020202; border-top: 1px solid #1B1E21; justify-content: space-around; padding: 10px max(4px, env(safe-area-inset-right, 0px)) calc(14px + env(safe-area-inset-bottom, 0px)) max(4px, env(safe-area-inset-left, 0px)); }
   /* black reaching below the screen edge: when Safari's toolbar slides or the page bounces, the bar lifts a little and this, not the tiles, shows under it */
-  .nav { box-shadow: 0 120px 0 #020202; }
+  .nav { box-shadow: 0 60px 0 60px #020202; }
   .nav button { flex: 1; flex-direction: column; gap: 5px; background: none; color: #fff; font-size: 11px; padding: 0; }
   .nav button svg { font-size: 23px; }
   .nav .navOn { background: none; color: var(--red); }
