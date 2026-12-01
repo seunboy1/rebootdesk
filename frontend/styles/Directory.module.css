@@ -143,6 +143,7 @@ a.btn { display: inline-block; }
 .chatBody { flex: 1; padding: 16px; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; }
 .msg { max-width: 86%; min-width: 0; font-size: 14px; padding: 10px 13px; border-radius: 16px 16px 16px 4px; background: var(--paper-soft); align-self: flex-start; overflow-wrap: anywhere; }
 .msgMe { align-self: flex-end; background: var(--red); color: #fff; border-radius: 16px 16px 4px 16px; }
+.msg a { color: inherit; font-weight: 600; text-decoration: underline; }
 .linkCard { margin-top: 9px; background: #fff; border: 1px solid var(--paper-line); border-radius: 13px; padding: 10px; }
 .linkCard b { font-size: 13px; font-weight: 600; display: block; margin-bottom: 8px; }
 .chat .btn { font-size: 12px; padding: 7px 12px; color: var(--ink); border-color: #C6CAD0; }

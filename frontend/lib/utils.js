@@ -8,6 +8,22 @@ export function ensureProtocol(url) {
   return `https://${url}`
 }
 
+// A web address in Ezra's answer: with http(s):// or www., or a bare domain followed by a path (bit.ly/abc)
+const URL_RX = /(?:https?:\/\/|www\.)[^\s<>"]+|\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|org|net|ng|ly|io|me|co)\/[^\s<>"]*/gi
+
+/** Split text into plain strings and { url } pieces, so the addresses can be shown as links. A full stop or bracket after an address stays text. */
+export function splitLinks(text) {
+  const parts = []
+  let last = 0
+  for (const m of text.matchAll(URL_RX)) {
+    const url = m[0].replace(/[.,!?;:)\]'"]+$/, '')
+    parts.push(text.slice(last, m.index), { url })
+    last = m.index + url.length
+  }
+  parts.push(text.slice(last))
+  return parts
+}
+
 /** Copy text to the clipboard. Resolves when done; rejects where the browser refuses. */
 export function copyText(text) {
   return navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject(new Error('no clipboard'))

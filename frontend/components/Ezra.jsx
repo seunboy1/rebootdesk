@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react'
 import { askEzra, wakeBackend } from '../lib/api'
-import { copyText, ensureProtocol } from '../lib/utils'
+import { copyText, ensureProtocol, splitLinks } from '../lib/utils'
 import s from '../styles/Directory.module.css'
 
 const CHIPS = ['Gate opening time', 'Shuttle buses', 'Where is the venue?']
@@ -46,6 +46,26 @@ export default function Ezra({ onLog, onQr }) {
     }).catch(() => {})
   }
 
+  const card = (key, name, url) => (
+    <div key={key} className={s.linkCard}>
+      <b>{name}</b>
+      <div className={s.row}>
+        <button className={`${s.btn} ${s.btnMain}`} onClick={() => onQr({ name, url })}>QR code</button>
+        <button className={s.btn} onClick={() => copy(url)}>{copied === url ? '✓ Copied' : 'Copy link'}</button>
+      </div>
+    </div>
+  )
+
+  // Addresses written in an answer (from the FAQ, not the Links tab) get a QR code and Copy link too
+  function textCards(m) {
+    if (m.me) return null
+    const listed = (m.links || []).map(l => ensureProtocol(l.url))
+    const urls = [...new Set(splitLinks(m.text).filter(p => p.url).map(p => ensureProtocol(p.url)))].filter(u => !listed.includes(u))
+    // one address from one entry: name it after that entry ("Key contact details"); otherwise show the address
+    const name = u => urls.length === 1 && m.sources?.length === 1 ? m.sources[0].label.split(' › ').pop() : u.replace(/^https?:\/\//, '')
+    return urls.map(u => card(u, name(u), u))
+  }
+
   if (!open) {
     return (
       <button className={s.ezra} aria-label="Chat with Ezra" onClick={() => { setOpen(true); wakeBackend() }}>
@@ -64,19 +84,11 @@ export default function Ezra({ onLog, onQr }) {
       <div className={s.chatBody} aria-live="polite">
         {msgs.map((m, i) => (
           <div key={i} className={`${s.msg} ${m.me ? s.msgMe : ''}`}>
-            {m.text}
-            {m.links?.map(l => {
-              const url = ensureProtocol(l.url)
-              return (
-                <div key={l.id} className={s.linkCard}>
-                  <b>{l.name}</b>
-                  <div className={s.row}>
-                    <button className={`${s.btn} ${s.btnMain}`} onClick={() => onQr(l)}>QR code</button>
-                    <button className={s.btn} onClick={() => copy(url)}>{copied === url ? '✓ Copied' : 'Copy link'}</button>
-                  </div>
-                </div>
-              )
-            })}
+            {splitLinks(m.text).map((p, n) => p.url
+              ? <a key={n} href={ensureProtocol(p.url)} target="_blank" rel="noopener noreferrer">{p.url}</a>
+              : p)}
+            {m.links?.map(l => card(l.id, l.name, ensureProtocol(l.url)))}
+            {textCards(m)}
             {/* every answer says where it came from; tap to read the entry word for word */}
             {m.sources?.map((src, n) => src.answer ? (
               <details key={n} className={s.src}>
