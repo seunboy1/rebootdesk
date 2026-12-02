@@ -26,6 +26,18 @@ def test_sourced_answer_with_link():
     assert r["links"] == [{"id": "l1", "name": "Join a MAP", "url": "https://www.joincci.org/map"}]
 
 
+def test_an_address_in_the_cited_entry_is_never_lost():
+    # the model rewords "Confirm details using the Records sheet (https://...)" and drops the address
+    sheet = "https://docs.google.com/spreadsheets/d/SHEET1/edit"
+    k = [{"source": "Code of Conduct", "section": "Lost and found", "question": "How do I release a lost item?",
+          "answer": f"1. Request ID. 2. Confirm details using the 2026 LOST AND FOUND FORMS (Responses) ({sheet}). 3. Release it."}]
+    r = ezra.reply("how do i release an item", [], k, [], L, ask=lambda s, m: "Ask for ID, check the responses sheet, then release it.\nREFS: K1")
+    assert r["links"] == [{"id": sheet, "name": "2026 LOST AND FOUND FORMS (Responses)", "url": sheet}]
+    r = ezra.reply("how do i release an item", [], k, [], L, ask=lambda s, m: f"Check the sheet at {sheet} first.\nREFS: K1")
+    assert r["links"] == []  # already in the answer, where it shows as a link of its own
+    assert "web address" in ezra.SYSTEM and "copy it" in ezra.SYSTEM
+
+
 def test_a_link_alone_is_a_source():
     # "what is the MAP link?" is answered by the Links tab itself
     r = ezra.reply("map link?", [], K, A, L, ask=lambda s, m: "Use the Join a MAP link.\nREFS: L1")
@@ -206,3 +218,10 @@ def test_the_knowledge_is_marked_for_reuse_between_questions(monkeypatch):
     assert sent["messages"][0] == {"role": "system", "content": [
         {"type": "text", "text": "SYSTEM TEXT", "cache_control": {"type": "ephemeral"}}]}
     assert sent["messages"][1] == {"role": "user", "content": "q"} and sent["max_tokens"] == 800
+
+
+def test_an_address_written_without_https_still_gets_a_card():
+    k = [{"source": "General FAQ", "section": "", "question": "How do I register?",
+          "answer": "Register online at app.joincci.org/r/rc26reg before you come. Questions: info@joincci.org."}]
+    r = ezra.reply("how do I register", [], k, [], [], ask=lambda s, m: "Register online before you come.\nREFS: K1")
+    assert [c["url"] for c in r["links"]] == ["https://app.joincci.org/r/rc26reg"]  # the email address is not a link

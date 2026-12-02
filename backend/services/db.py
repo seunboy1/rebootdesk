@@ -25,11 +25,13 @@ TABLES = {
                   "taught_id", "taught_action", "taught_before"],
     # photo is the picture itself, as text; has_photo lets the list say there is one without carrying it
     "lost_items": ["name", "description", "session", "received_by", "photo", "has_photo", "status",
-                   "collected_by", "collector_phone", "proof", "released_by", "collected_at"],
+                   "collected_by", "collector_phone", "proof", "released_by", "collected_at",
+                   # a picture of the item being handed over, taken by a lead; it shows a person, so only leads see it
+                   "handover_photo", "has_handover"],
 }
-_TYPES = {"active": "boolean not null default true", "important": "boolean not null default false", "has_photo": "boolean not null default false", "collected_at": "timestamptz", "status": "text not null default 'open'", "answered_at": "timestamptz"}
+_TYPES = {"active": "boolean not null default true", "important": "boolean not null default false", "has_photo": "boolean not null default false", "has_handover": "boolean not null default false", "collected_at": "timestamptz", "status": "text not null default 'open'", "answered_at": "timestamptz"}
 _TEXT = "text not null default ''"
-_MEM_DEFAULTS = {"active": True, "important": False, "has_photo": False, "collected_at": None, "status": "open", "answered_at": None}
+_MEM_DEFAULTS = {"active": True, "important": False, "has_photo": False, "has_handover": False, "collected_at": None, "status": "open", "answered_at": None}
 
 _mem = {table: [] for table in TABLES}
 

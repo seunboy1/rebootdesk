@@ -27,16 +27,16 @@ def test_add_a_photo_later(client, team):
     assert client.put("/lost/nope/photo", json={"photo": PHOTO}, headers=team).status_code == 404
 
 
-def test_record_who_collected_it_once(client, team):
+def test_only_leads_release_items_and_see_who_took_them(client, team, admin):
     item_id = client.post("/lost", json=ITEM, headers=team).json()["id"]
-    who = {"collected_by": "Ibrahim K.", "collector_phone": "0800 000 0000", "proof": "Unlocked the phone", "released_by": "Seyi"}
-    assert client.put(f"/lost/{item_id}/collect", json=who, headers=team).json() == {"ok": True}
-    item = client.get("/lost", headers=team).json()[0]
-    assert item["status"] == "collected" and item["collected_by"] == "Ibrahim K." and item["proof"] == "Unlocked the phone" and item["collected_at"]
-    assert client.put(f"/lost/{item_id}/collect", json=who, headers=team).status_code == 409  # can't be released twice
-    assert client.put("/lost/nope/collect", json=who, headers=team).status_code == 404
-    assert client.put(f"/lost/{item_id}/collect", json={**who, "proof": "  "}, headers=team).status_code == 422
-
+    who = {"collected_by": "Ibrahim K.", "collector_phone": "0800 000 0000", "proof": "Unlocked the phone", "released_by": "Seyi", "handover_photo": PHOTO}
+    assert client.put(f"/lost/{item_id}/collect", json=who, headers=team).status_code in (404, 405)  # the team page can't release
+    assert client.put("/admin/lost/nope/release", json=who, headers=admin).status_code == 404
+    assert client.put(f"/admin/lost/{item_id}/release", json={**who, "proof": "  "}, headers=admin).status_code == 422
+    assert client.put(f"/admin/lost/{item_id}/release", json=who, headers=admin).json() == {"ok": True}
+    seen = client.get("/lost", headers=team).json()[0]
+    assert seen["status"] == "collected" and seen["collected_at"] and "collected_by" not in seen and "collector_phone" not in seen
+    assert client.get("/lost", headers=admin).json()[0]["collector_phone"] == "0800 000 0000"
 
 def test_what_is_refused(client, team, monkeypatch):
     assert client.post("/lost", json={**ITEM, "session": "Monday"}, headers=team).status_code == 422
@@ -59,3 +59,19 @@ def test_newest_item_first(client, team):
     client.post("/lost", json={**ITEM, "name": "Car key"}, headers=team)
     assert [i["name"] for i in client.get("/lost", headers=team).json()] == ["Car key", "Wallet"]
     assert db.select("lost_items", columns=["name"])[0] == {"name": "Wallet"}
+
+
+def test_a_lead_releases_an_item_with_a_handover_photo(client, team, admin):
+    item_id = client.post("/lost", json=ITEM, headers=team).json()["id"]
+    who = {"collected_by": "Ibrahim K.", "collector_phone": "0803 123 4567", "proof": "Unlocked the phone", "released_by": "Seyi"}
+    assert client.put(f"/admin/lost/{item_id}/release", json={**who, "handover_photo": PHOTO}, headers=team).status_code == 403
+    assert client.put(f"/admin/lost/{item_id}/release", json=who, headers=admin).status_code == 422  # the photo is required
+    assert client.put(f"/admin/lost/{item_id}/release", json={**who, "handover_photo": PHOTO}, headers=admin).json() == {"ok": True}
+    item = client.get("/lost", headers=admin).json()[0]
+    assert item["status"] == "collected" and item["has_handover"] is True and "handover_photo" not in item
+    assert client.put(f"/admin/lost/{item_id}/release", json={**who, "handover_photo": PHOTO}, headers=admin).status_code == 409
+    # the handover photo shows a person, so only leads can open it
+    assert client.get(f"/lost/{item_id}/handover-photo", headers=team).status_code == 403
+    token = admin["Authorization"].split()[1]
+    photo = client.get(f"/lost/{item_id}/handover-photo?token={token}")
+    assert photo.status_code == 200 and photo.headers["content-type"] == "image/jpeg"

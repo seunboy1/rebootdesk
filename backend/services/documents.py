@@ -5,7 +5,7 @@ import ipaddress
 import re
 import socket
 import zipfile
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 import httpx
 from fastapi import HTTPException
@@ -26,26 +26,79 @@ def _page(text: str) -> str:
     return "\n".join(lines)
 
 
+def _linked(words: str, url: str) -> str:
+    """Link words with their address beside them, unless the words already are the address."""
+    words = " ".join(words.split())
+    bare = lambda s: re.sub(r"^(https?://)?(www\.)?", "", re.sub(r"\s", "", s.lower())).rstrip("/")
+    if "." in words and bare(url).startswith(bare(words)):  # "https:// www.joincci.org/ map", broken over lines
+        return words
+    return f"{words} ({url})"
+
+
+def _pdf_page(page) -> str:
+    """A page's words; a link's address goes beside the words it sits on, which plain text extraction drops."""
+    links = []
+    for a in page.get("/Annots") or []:
+        a = a.get_object()
+        uri = (a.get("/A") or {}).get("/URI")
+        if a.get("/Subtype") == "/Link" and uri:
+            x1, y1, x2, y2 = [float(v) for v in a["/Rect"]]
+            links.append((min(x1, x2), min(y1, y2), max(x1, x2), max(y1, y2), str(uri), []))
+
+    def under_link(text, cm, tm, font, size):
+        x, y = tm[4] * cm[0] + cm[4], tm[5] * cm[3] + cm[5]
+        for left, bottom, right, top, _, words in links:
+            if text.strip() and left - 2 <= x <= right + 2 and bottom - 4 <= y <= top + 4:
+                words.append(text.strip())
+
+    text = _page(page.extract_text(visitor_text=under_link if links else None) or "")
+    for *_, uri, words in links:
+        words = " ".join(words)
+        if len(re.sub(r"\W", "", words)) >= 3 and words in text:
+            text = text.replace(words, _linked(words, uri), 1)
+        elif uri not in text:
+            text += f"\nLink: {uri}"  # words too broken up to place; the address still comes through
+    return text
+
+
 def _pdf(data: bytes) -> str:
     from pypdf import PdfReader
     try:
-        return "\n\n".join(_page(page.extract_text() or "") for page in PdfReader(io.BytesIO(data)).pages)
+        return "\n\n".join(_pdf_page(page) for page in PdfReader(io.BytesIO(data)).pages)
     except Exception:
         _fail("This PDF couldn't be opened. Try saving it again, or upload it as a Word file.")
 
 
 def _docx(data: bytes) -> str:
     try:
-        xml = zipfile.ZipFile(io.BytesIO(data)).read("word/document.xml").decode("utf-8")
+        z = zipfile.ZipFile(io.BytesIO(data))
+        xml = z.read("word/document.xml").decode("utf-8")
+        rels = z.read("word/_rels/document.xml.rels").decode("utf-8") if "word/_rels/document.xml.rels" in z.namelist() else ""
     except Exception:
         _fail("This Word file couldn't be opened. Save it as .docx and try again.")
+    # a hyperlink's address is kept apart from its words, in the relationships file
+    targets = {i: html.unescape(u) for i, u in re.findall(r'<Relationship\b[^>]*?Id="([^"]+)"[^>]*?Target="([^"]+)"', rels)}
+    xml = re.sub(r'(?s)<w:hyperlink\b[^>]*?r:id="([^"]+)"[^>]*>(.*?)</w:hyperlink>',
+                 lambda m: _linked(html.unescape(re.sub(r"<[^>]+>", "", m.group(2))), targets[m.group(1)]).replace("&", "&amp;")
+                 if m.group(1) in targets else m.group(2), xml)
     xml = re.sub(r"</w:p>", "\n", xml)
     xml = re.sub(r"</w:tc>", " | ", xml)  # table cells stay apart
     return html.unescape(re.sub(r"<[^>]+>", "", xml))
 
 
+def _anchor(m) -> str:
+    url, words = html.unescape(m.group(1)), re.sub(r"<[^>]+>", "", m.group(2))
+    parts = urlparse(url)
+    if parts.hostname in ("www.google.com", "google.com") and parts.path == "/url":
+        url = parse_qs(parts.query).get("q", [url])[0]  # Google Docs sends every link through its own redirect
+    if not url.startswith(("http://", "https://", "mailto:")):
+        return words  # a jump within the same page
+    return _linked(html.unescape(words), url).replace("&", "&amp;")
+
+
 def _html(text: str) -> str:
     text = re.sub(r"(?is)<(script|style|noscript)\b.*?</\1>", " ", text)
+    text = re.sub(r"""(?is)<a\b[^>]*?href\s*=\s*["']([^"']+)["'][^>]*>(.*?)</a>""", _anchor, text)
     text = re.sub(r"(?i)<(br|/p|/div|/li|/tr|/h\d)\b[^>]*>", "\n", text)
     return html.unescape(re.sub(r"<[^>]+>", " ", text)).replace("\xa0", " ")
 
@@ -94,7 +147,7 @@ def _export(url: str) -> str:
     if m:
         kind, doc_id = m.groups()
         if kind == "document":
-            return f"https://docs.google.com/document/d/{doc_id}/export?format=txt"
+            return f"https://docs.google.com/document/d/{doc_id}/export?format=html"  # plain text would drop the links
         gid = re.search(r"[#&?]gid=(\d+)", url)
         return f"https://docs.google.com/spreadsheets/d/{doc_id}/export?format=csv" + (f"&gid={gid.group(1)}" if gid else "")
     m = re.match(r"https://drive\.google\.com/(?:file/d/|open\?id=)([\w-]+)", url)

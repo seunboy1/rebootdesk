@@ -86,12 +86,13 @@ class PhotoIn(BaseModel):
     photo: Photo
 
 
-class CollectIn(BaseModel):
-    """Who took a found item away, and how they showed it was theirs."""
+class ReleaseIn(BaseModel):
+    """A lead handing a found item to its owner: who took it, how they showed it was theirs, and a picture of the handover."""
     collected_by: str = Field(min_length=2, max_length=80)
     collector_phone: str = Field(default="", max_length=40)
     proof: str = Field(min_length=2, max_length=300)
     released_by: str = Field(min_length=2, max_length=80)
+    handover_photo: Photo
 
 
 # ── Admin ─────────────────────────────────────────────────────────────────────

@@ -185,3 +185,21 @@ def test_a_new_answer_is_added_when_nothing_matches(client, team, admin, monkeyp
     monkeypatch.setattr(ezra, "_ask_models", lambda s, m: "NONE")
     qid, q = _answer(client, team, admin, "Beside the desk.")
     assert len(db.select("knowledge")) == 2 and q["taught_action"] == "added" and q["taught_before"] == ""
+
+
+def test_an_answer_can_be_updated_and_ezra_follows(client, team, admin, monkeypatch):
+    kid = db.insert("knowledge", {"source": "Online desk", "section": "", "question": "Where can I charge my phone?", "answer": "At gate 2."})
+    monkeypatch.setattr(ezra, "_ask_models", lambda s, m: "1")
+    qid, _ = _answer(client, team, admin, "Beside the Central Information Desk.")
+    r = client.put(f"/admin/questions/{qid}/answer-update", json={"answer": "At the charging tent by gate 4.", "answered_by": "Tolu"}, headers=admin)
+    assert r.json() == {"ok": True, "ezra_updated": True}
+    q = db.select("questions", id=qid)[0]
+    assert (q["answer"], q["answered_by"], q["status"]) == ("At the charging tent by gate 4.", "Tolu", "answered")
+    assert db.select("knowledge", id=kid)[0]["answer"] == "At the charging tent by gate 4."  # what Ezra says changes too
+    client.post(f"/admin/questions/{qid}/undo-teach", headers=admin)
+    assert db.select("knowledge", id=kid)[0]["answer"] == "At gate 2."  # Undo still goes back to before Ezra learned it
+    # once undone, an update changes only the question; Redo would then teach the new wording
+    r = client.put(f"/admin/questions/{qid}/answer-update", json={"answer": "Gate 4.", "answered_by": "Tolu"}, headers=admin)
+    assert r.json() == {"ok": True, "ezra_updated": False} and db.select("knowledge", id=kid)[0]["answer"] == "At gate 2."
+    open_q = client.post("/questions", json=Q, headers=team).json()["id"]
+    assert client.put(f"/admin/questions/{open_q}/answer-update", json={"answer": "x", "answered_by": "Tolu"}, headers=admin).status_code == 409

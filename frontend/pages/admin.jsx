@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import Head from 'next/head'
-import { adminList, adminCreate, adminUpdate, adminDelete, adminQuestions, adminAnswer, adminTeach, adminUndoTeach, adminImport } from '../lib/api'
-import { lagosTime } from '../lib/utils'
+import { adminList, adminCreate, adminUpdate, adminDelete, adminQuestions, adminAnswer, adminTeach, adminUndoTeach, adminUpdateAnswer, adminImport, adminRelease, fetchLost, lostPhotoUrl, handoverPhotoUrl } from '../lib/api'
+import { lagosTime, shrinkPhoto } from '../lib/utils'
 import { CONTACT_TAKEN } from '../lib/constants'
 import Gate from '../components/Gate'
 import s from '../styles/Admin.module.css'
 
-const SECTIONS = [['questions', '❓', 'Questions'], ['knowledge', '📖', "Ezra's Knowledge"], ['links', '🔗', 'Links & QR Codes'], ['announcements', '📢', 'Announcements'], ['giving', '💝', 'Giving']]
+const SECTIONS = [['questions', '❓', 'Questions'], ['lost', '🧳', 'Lost & Found'], ['knowledge', '📖', "Ezra's Knowledge"], ['links', '🔗', 'Links & QR Codes'], ['announcements', '📢', 'Announcements'], ['giving', '💝', 'Giving']]
 
 // The three kinds of content a lead manages. Each has a table and one add/edit form.
 const RESOURCES = {
@@ -91,6 +91,8 @@ function Dashboard({ signOut }) {
   const [section, setSection] = useState('questions')
   const [data, setData] = useState({ knowledge: [], links: [], announcements: [], giving: [] })
   const [questions, setQuestions] = useState([])
+  const [lost, setLost] = useState([])
+  const [lostFilter, setLostFilter] = useState('with us')
   const [filter, setFilter] = useState('open')
   const [search, setSearch] = useState('')
   const [modal, setModal] = useState(null) // { type: 'answer' | 'form' | 'delete', ... }
@@ -117,10 +119,12 @@ function Dashboard({ signOut }) {
     setQuestions(q)
     setLoadError(false)
   }).catch(() => setLoadError(true))
+  const loadLost = () => fetchLost().then(rows => { setLost(rows); setLoadError(false) }).catch(() => setLoadError(true))
   const load = resource => adminList(resource).then(rows => { setData(d => ({ ...d, [resource]: rows })); setLoadError(false) }).catch(() => setLoadError(true))
 
   useEffect(() => {
     loadQuestions()
+    loadLost()
     Object.keys(RESOURCES).forEach(load)
   }, [])
 
@@ -131,7 +135,7 @@ function Dashboard({ signOut }) {
   }, [])
   useEffect(() => {
     if (section === 'questions') return
-    const timer = setInterval(() => load(section), 30000)
+    const timer = setInterval(() => section === 'lost' ? loadLost() : load(section), 30000)
     return () => clearInterval(timer)
   }, [section])
 
@@ -165,7 +169,13 @@ function Dashboard({ signOut }) {
 
   function saveAnswer(e) {
     e.preventDefault()
-    const { question, answer, name, teach } = modal
+    const { question, answer, name, teach, editing } = modal
+    if (editing) return run(async () => {
+      localStorage.setItem('rd_name', name.trim())
+      const { ezra_updated } = await adminUpdateAnswer(question.id, { answer, answered_by: name })
+      loadQuestions()
+      if (ezra_updated) load('knowledge')
+    }, 'Answer updated. The team member sees the new answer under My questions.')
     let taught = false
     run(async () => {
       localStorage.setItem('rd_name', name.trim())
@@ -241,6 +251,34 @@ function Dashboard({ signOut }) {
     }, `Ezra updated: ${chosen.length} ${chosen.length === 1 ? 'entry' : 'entries'}.`)
   }
 
+  // a lead hands a found item to its owner; the photo of the handover is the proof if anyone disputes it later
+  async function pickHandover(e) {
+    const file = e.target.files[0]
+    e.target.value = ''
+    if (!file) return
+    try {
+      const photo = await shrinkPhoto(file)
+      setError('')
+      setModal(m => ({ ...m, photo }))
+    } catch (err) {
+      setError(err.message)
+    }
+  }
+
+  function saveRelease(e) {
+    e.preventDefault()
+    const { item, who, phone, proof, photo, name } = modal
+    if (!photo) return setError('Take a photo of the handover first.')
+    run(async () => {
+      localStorage.setItem('rd_name', name.trim())
+      try {
+        await adminRelease(item.id, { collected_by: who, collector_phone: phone, proof, released_by: name, handover_photo: photo })
+      } finally {
+        loadLost() // also when someone else released it first, so the list is right
+      }
+    }, `Released: ${item.name}.`)
+  }
+
   function saveForm(e) {
     e.preventDefault()
     const { resource, row, values } = modal
@@ -259,10 +297,13 @@ function Dashboard({ signOut }) {
   }
 
   const openCount = questions.filter(q => q.status === 'open').length
-  const counts = { questions: openCount, knowledge: data.knowledge.length, links: data.links.length, announcements: data.announcements.length, giving: data.giving.length }
+  const withUs = lost.filter(i => i.status !== 'collected').length
+  const counts = { questions: openCount, lost: withUs, knowledge: data.knowledge.length, links: data.links.length, announcements: data.announcements.length, giving: data.giving.length }
   const shownQuestions = questions.filter(q => filter === 'all' || q.status === filter)
   const res = RESOURCES[section]
   const needle = search.toLowerCase()
+  const shownLost = lost.filter(i => (lostFilter === 'all' || (lostFilter === 'collected') === (i.status === 'collected'))
+    && `${i.name} ${i.description} ${i.collected_by}`.toLowerCase().includes(needle))
   const rows = res ? data[section].filter(r => section !== 'knowledge' || !needle || `${r.question} ${r.answer}`.toLowerCase().includes(needle)) : []
 
   return (
@@ -327,6 +368,51 @@ function Dashboard({ signOut }) {
                       {q.status === 'open' && (
                         <button className={s.answerBtn} onClick={() => open({ type: 'answer', question: q, answer: '', name: localStorage.getItem('rd_name') || '', teach: true })}>Answer</button>
                       )}
+                      {q.status === 'answered' && (
+                        <button className={s.ghostBtn} onClick={() => open({ type: 'answer', question: q, answer: q.answer, name: localStorage.getItem('rd_name') || '', editing: true })}>Update</button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </main>
+          </>
+        ) : section === 'lost' ? (
+          <>
+            <header className={s.contentHeader}><h1>Lost & Found</h1><p>Items the desks have logged. When the owner comes, release the item here with a photo of the handover.</p></header>
+            <main className={s.main}>
+              <div className={s.bar}>
+                <div className={s.filters}>
+                  {[['with us', `With us · ${withUs}`], ['collected', `Collected · ${lost.length - withUs}`], ['all', 'All']].map(([key, label]) => (
+                    <button key={key} className={lostFilter === key ? s.on : ''} onClick={() => setLostFilter(key)}>{label}</button>
+                  ))}
+                </div>
+                <input className={s.field} style={{ maxWidth: 300 }} type="search" placeholder="Search: phone, wallet, black…" aria-label="Search items" value={search} onChange={e => setSearch(e.target.value)} />
+              </div>
+              <div className={s.table}>
+                <div className={`${s.row} ${s.head} ${s.cF}`}><span>Item</span><span>Logged by</span><span>Collected by</span><span>Status</span><span>Action</span></div>
+                {shownLost.length === 0 && !loadError && <div className={s.tableEmpty}>{lostFilter === 'with us' && !needle ? 'No items waiting for their owner.' : 'Nothing here.'}</div>}
+                {shownLost.map(i => (
+                  <div key={i.id} className={`${s.row} ${s.cF}`}>
+                    <div className={s.itemCell}>
+                      {i.has_photo && <button className={s.thumb} aria-label={`See the photo of ${i.name}`} onClick={() => open({ type: 'photo', title: i.name, src: lostPhotoUrl(i.id) })}><img src={lostPhotoUrl(i.id)} alt="" loading="lazy" /></button>}
+                      <div><span className={s.name}>{i.name}</span><span className={s.desc}>{i.description}</span></div>
+                    </div>
+                    <div data-l="Logged by"><span className={s.text}>{i.received_by}</span><span className={s.desc}>{i.session} · {lagosTime(i.created_at)}</span></div>
+                    <div data-l="Collected by">
+                      {i.status === 'collected' ? (
+                        <>
+                          <span className={s.text}>{i.collected_by}{i.collector_phone && ` · ${i.collector_phone}`}</span>
+                          <span className={s.desc}>{i.proof} · released by {i.released_by} · {lagosTime(i.collected_at)}</span>
+                          {i.has_handover && <button className={`${s.textBtn} ${s.desc}`} onClick={() => open({ type: 'photo', title: `Handover: ${i.name}`, src: handoverPhotoUrl(i.id) })}>Handover photo</button>}
+                        </>
+                      ) : <span className={s.text}>—</span>}
+                    </div>
+                    <div><span className={`${s.status} ${i.status === 'collected' ? s.sOk : s.sOpen}`}>{i.status === 'collected' ? 'Collected' : 'With us'}</span></div>
+                    <div className={s.acts}>
+                      {i.status !== 'collected' && (
+                        <button className={s.answerBtn} onClick={() => open({ type: 'release', item: i, who: '', phone: '', proof: '', photo: '', name: localStorage.getItem('rd_name') || '' })}>Release</button>
+                      )}
                     </div>
                   </div>
                 ))}
@@ -367,17 +453,53 @@ function Dashboard({ signOut }) {
       {modal?.type === 'answer' && (
         <div className={s.overlay}>
           <form className={s.modal} onSubmit={saveAnswer}>
-            <h2>Answer question</h2>
+            <h2>{modal.editing ? 'Update answer' : 'Answer question'}</h2>
             <div className={s.quote}><b>{modal.question.question}</b><small>{modal.question.logged_by} · {modal.question.desk} · {lagosTime(modal.question.created_at)}</small></div>
             <label className={s.lab}>Answer
               <textarea className={s.field} required maxLength={3000} autoFocus placeholder="Write the answer the way a team member should say it" value={modal.answer} onChange={e => setModal({ ...modal, answer: e.target.value })} /></label>
             <label className={s.lab}>Your name
               <input className={s.field} required minLength={2} maxLength={80} autoComplete="name" value={modal.name} onChange={e => setModal({ ...modal, name: e.target.value })} /></label>
-            <label className={s.check}><input type="checkbox" checked={modal.teach} onChange={e => setModal({ ...modal, teach: e.target.checked })} />
-              <span><b>Teach Ezra this answer.</b> Ezra will give it to the next team member who asks. Untick for one-off or private answers.</span></label>
+            {modal.editing
+              ? <p className={s.text}>The team member sees the new answer under My questions.{['added', 'added_beside_faq', 'updated'].includes(modal.question.taught_action) && ' Ezra gives the new answer from now on.'}</p>
+              : <label className={s.check}><input type="checkbox" checked={modal.teach} onChange={e => setModal({ ...modal, teach: e.target.checked })} />
+              <span><b>Teach Ezra this answer.</b> Ezra will give it to the next team member who asks. Untick for one-off or private answers.</span></label>}
             {error && <p className={s.formError} role="alert">{error}</p>}
-            <div className={s.formActs}><button type="button" className={s.cancel} onClick={() => setModal(null)}>Cancel</button><button className={s.save} disabled={saving}>{saving ? 'Saving…' : 'Save answer'}</button></div>
+            <div className={s.formActs}><button type="button" className={s.cancel} onClick={() => setModal(null)}>Cancel</button><button className={s.save} disabled={saving}>{saving ? 'Saving…' : modal.editing ? 'Update answer' : 'Save answer'}</button></div>
           </form>
+        </div>
+      )}
+
+      {modal?.type === 'release' && (
+        <div className={s.overlay}>
+          <form className={s.modal} onSubmit={saveRelease}>
+            <h2>Release item</h2>
+            <div className={s.quote}><b>{modal.item.name}</b><small>{modal.item.description}</small></div>
+            <label className={s.lab}>Name of the person collecting it
+              <input className={s.field} required minLength={2} maxLength={80} autoFocus value={modal.who} onChange={e => setModal({ ...modal, who: e.target.value })} /></label>
+            <label className={s.lab}>Their phone number
+              <input className={s.field} type="tel" maxLength={40} value={modal.phone} onChange={e => setModal({ ...modal, phone: e.target.value })} /></label>
+            <label className={s.lab}>How did they prove it is theirs?
+              <input className={s.field} required minLength={2} maxLength={300} placeholder="Unlocked the phone, described the contents…" value={modal.proof} onChange={e => setModal({ ...modal, proof: e.target.value })} /></label>
+            <div className={s.lab}>Photo of the handover
+              {modal.photo && <img className={s.handover} src={modal.photo} alt="The handover" />}
+              <label className={`${s.ghostBtn} ${s.photoPick}`}>{modal.photo ? 'Retake photo' : 'Take photo'}<input type="file" accept="image/*" hidden onChange={pickHandover} /></label>
+              <span className={s.desc}>The item in the owner's hands, as proof it went to them. Only leads can see it.</span>
+            </div>
+            <label className={s.lab}>Your name
+              <input className={s.field} required minLength={2} maxLength={80} autoComplete="name" value={modal.name} onChange={e => setModal({ ...modal, name: e.target.value })} /></label>
+            {error && <p className={s.formError} role="alert">{error}</p>}
+            <div className={s.formActs}><button type="button" className={s.cancel} onClick={() => setModal(null)}>Cancel</button><button className={s.save} disabled={saving}>{saving ? 'Saving…' : 'Release item'}</button></div>
+          </form>
+        </div>
+      )}
+
+      {modal?.type === 'photo' && (
+        <div className={s.overlay} onClick={() => setModal(null)}>
+          <div className={s.modal} role="dialog" aria-label={modal.title}>
+            <h2>{modal.title}</h2>
+            <img className={s.bigPhoto} src={modal.src} alt={modal.title} />
+            <div className={s.formActs}><button className={s.cancel} onClick={() => setModal(null)}>Close</button></div>
+          </div>
         </div>
       )}
 

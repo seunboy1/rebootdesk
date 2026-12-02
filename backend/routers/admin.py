@@ -1,5 +1,6 @@
 """The Admin page's routes, for leads and the online desk. Every one needs the admin password."""
 import base64
+from datetime import datetime, timezone
 import logging
 import threading
 import time
@@ -8,7 +9,8 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException
 
 from auth import require_admin
-from models import AnnouncementIn, AnswerIn, GivingIn, ImportIn, KnowledgeIn, LinkIn
+from models import AnnouncementIn, AnswerIn, GivingIn, ImportIn, KnowledgeIn, LinkIn, ReleaseIn
+from routers.team import release
 from services import db, documents, ezra
 
 router = APIRouter(prefix="/admin", dependencies=[Depends(require_admin)])
@@ -135,6 +137,25 @@ def import_document(body: ImportIn):
         raise HTTPException(status_code=503, detail=str(e))
 
 
+@router.put("/questions/{question_id}/answer-update")
+def update_answer(question_id: str, body: AnswerIn):
+    """Correct an answer already given. The member sees the new one under My questions; Ezra's entry follows."""
+    found = db.select("questions", id=question_id)
+    if not found:
+        raise HTTPException(status_code=404, detail="Not found")
+    q = found[0]
+    if q["status"] != "answered":
+        raise HTTPException(status_code=409, detail="This question hasn't been answered yet.")
+    db.update("questions", question_id, {"answer": body.answer.strip(), "answered_by": body.answered_by.strip(),
+                                         "answered_at": datetime.now(timezone.utc).isoformat()})
+    # only the entry this answer taught; an undone one stays as it is, and Redo would teach the new wording
+    ezra_updated = q["taught_action"] in ("added", "added_beside_faq", "updated") and bool(q["taught_id"]) \
+        and db.update("knowledge", q["taught_id"], {"answer": body.answer.strip()})
+    if ezra_updated:
+        ezra.refresh()
+    return {"ok": True, "ezra_updated": bool(ezra_updated)}
+
+
 @router.post("/questions/{question_id}/undo-teach")
 def undo_teach(question_id: str):
     """Put Ezra's knowledge back as it was before this answer was taught."""
@@ -164,3 +185,9 @@ def teach_again(question_id: str):
     if not _teach(found[0]):
         raise HTTPException(status_code=503, detail="We still couldn't save it. Please try again in a moment.")
     return {"ok": True, "taught": True}
+
+
+@router.put("/lost/{item_id}/release")
+def release_item(item_id: str, body: ReleaseIn):
+    """A lead hands a found item to its owner, with a picture of the handover."""
+    return release(item_id, {**body.model_dump(), "has_handover": True})

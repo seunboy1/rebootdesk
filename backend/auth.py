@@ -83,3 +83,8 @@ def require_admin(authorization: Optional[str] = Header(default=None)) -> str:
     if role != "admin":
         raise HTTPException(status_code=403, detail="Leads only")
     return role
+
+
+def require_admin_for_image(authorization: Optional[str] = Header(default=None), token: Optional[str] = None) -> str:
+    """As require_admin, with the token allowed in the address, for a picture."""
+    return require_admin(authorization or (f"Bearer {token}" if token else None))

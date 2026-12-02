@@ -8,6 +8,7 @@ export default function Gate({ role, children }) {
   const [passcode, setPasscode] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [showing, setShowing] = useState(false)
 
   function check() {
     const token = localStorage.getItem('rd_token')
@@ -60,7 +61,10 @@ export default function Gate({ role, children }) {
         {state === 'ask' && (
           <>
             <p>{role === 'admin' ? 'For leads and the online desk.' : 'For Reboot Camp info desk team members.'}</p>
-            <input className={s.field} type="password" autoComplete="current-password" aria-label="Passcode" placeholder="Passcode" value={passcode} onChange={e => setPasscode(e.target.value)} required autoFocus />
+            <div className={s.passBox}>
+              <input className={s.field} type={showing ? 'text' : 'password'} autoComplete="current-password" autoCapitalize="none" autoCorrect="off" spellCheck={false} aria-label="Passcode" placeholder="Passcode" value={passcode} onChange={e => setPasscode(e.target.value)} required autoFocus />
+              <button type="button" className={s.passShow} onClick={() => setShowing(!showing)} aria-pressed={showing}>{showing ? 'Hide' : 'Show'}</button>
+            </div>
             {error && <p className={s.error} role="alert">{error}</p>}
             <button className={`${s.btn} ${s.btnRed}`} disabled={busy}>{busy ? 'Checking…' : 'Enter'}</button>
           </>

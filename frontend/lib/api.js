@@ -43,12 +43,13 @@ export const fetchMyQuestions = (name) => request(`/questions?logged_by=${encode
 export const fetchLost = () => request('/lost')
 export const logLostItem = (data) => send('POST', '/lost', data)
 export const addLostPhoto = (id, photo) => send('PUT', `/lost/${id}/photo`, { photo })
-export const collectLostItem = (id, data) => send('PUT', `/lost/${id}/collect`, data)
 // a picture can't send the sign-in header, so when there is a token it rides in the address
 export function lostPhotoUrl(id) {
   const token = typeof window !== 'undefined' && localStorage.getItem('rd_token')
   return `${API}/lost/${id}/photo${token ? `?token=${encodeURIComponent(token)}` : ''}`
 }
+// the picture of an item being handed over; leads only
+export const handoverPhotoUrl = (id) => `${API}/lost/${id}/handover-photo?token=${encodeURIComponent(localStorage.getItem('rd_token') || '')}`
 
 // Admin. resource is 'links', 'announcements', 'knowledge' or 'giving'
 export const adminList = (resource) => request(`/admin/${resource}`)
@@ -57,6 +58,8 @@ export const adminUpdate = (resource, id, data) => send('PUT', `/admin/${resourc
 export const adminDelete = (resource, id) => request(`/admin/${resource}/${id}`, { method: 'DELETE' })
 export const adminQuestions = (status) => request(`/admin/questions${status ? `?status=${status}` : ''}`)
 export const adminAnswer = (id, data) => send('PUT', `/admin/questions/${id}/answer`, data)
+export const adminUpdateAnswer = (id, data) => send('PUT', `/admin/questions/${id}/answer-update`, data)
+export const adminRelease = (id, data) => send('PUT', `/admin/lost/${id}/release`, data)
 export const adminTeach = (id) => request(`/admin/questions/${id}/teach`, { method: 'POST' })
 export const adminUndoTeach = (id) => request(`/admin/questions/${id}/undo-teach`, { method: 'POST' })
 // reading a long document takes a while, so this one waits up to 5 minutes

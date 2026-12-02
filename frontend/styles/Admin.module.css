@@ -58,6 +58,15 @@
 .cK { grid-template-columns: 1.5fr 2.2fr 1.3fr 120px; }
 .cL { grid-template-columns: 1.6fr 100px 1.8fr 70px 80px 120px; }
 .cA { grid-template-columns: 1.4fr 2.4fr 90px 120px; }
+.cF { grid-template-columns: 2fr 1.3fr 1.7fr 90px 100px; }
+/* Lost & Found: a small picture beside the item's name, and the full one in a window */
+.itemCell { display: flex; gap: 10px; align-items: flex-start; }
+.thumb { flex: none; width: 52px; height: 52px; border-radius: 8px; overflow: hidden; background: var(--surface2); }
+.thumb img, .handover, .bigPhoto { display: block; width: 100%; object-fit: contain; background: var(--surface2); }
+.thumb img { height: 100%; object-fit: cover; }
+.handover { max-height: 240px; border-radius: 10px; }
+.bigPhoto { max-height: 65vh; border-radius: 12px; }
+.photoPick { justify-self: start; cursor: pointer; }
 
 .overlay { position: fixed; inset: 0; z-index: 100; background: rgba(0, 0, 0, .7); display: grid; place-items: center; padding: 16px; }
 .modal { background: var(--surface); border-radius: 18px; padding: 1.5rem; width: 100%; max-width: 480px; display: flex; flex-direction: column; gap: 12px; max-height: 90vh; overflow-y: auto; }

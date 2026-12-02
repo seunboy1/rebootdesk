@@ -5,6 +5,7 @@ model must name the items it used. An answer that names none is thrown away.
 If no model answers, we fall back to matching the question against the FAQ.
 """
 import json
+from urllib.parse import urlparse
 import logging
 import re
 import threading
@@ -32,7 +33,8 @@ SYSTEM = (
     "three short sentences, in plain English. You may reword, but keep every fact, name, time, place and\n"
     "direction exactly as the INFORMATION gives it. If the answer is not there, say you are not sure. Never\n"
     "guess, and never write a phone number or web address that is not in the INFORMATION. If a LINK would\n"
-    "help, mention its exact name.\n"
+    "help, mention its exact name: it is shown under your answer with its QR code, so never say you lack its\n"
+    "address. If the item you use gives a web address, copy it into your answer exactly.\n"
     "If the question is not about Reboot Camp, CCI or its church programmes (for example sport, news,\n"
     "homework or general chat), write nothing but this one line: REFS: OUT\n"
     "End with one last line listing every item you used, like this: REFS: K12, A1, L3\n"
@@ -132,6 +134,25 @@ def parse_reply(text: str) -> Tuple[str, List[str]]:
     return text[:last.start()].rstrip(" *_`\n"), re.findall(r"[KAL]\d+|PUBLIC|OUT", last.group(1).upper())
 
 
+def _dropped(answer: str, sources: List[dict], shown: List[dict]) -> List[dict]:
+    """Web addresses in the cited entries that the reworded answer left out, as link cards, so none is lost."""
+    cards = []
+    for s in sources:
+        # with https:// or www., or a bare address with a path (app.joincci.org/r/rc26reg); never part of an email
+        for m in re.finditer(r"(?<![@\w.])(?:https?://|www\.)[^\s)]+|(?<![@\w.])[\w-]+(?:\.[\w-]+)+/[^\s)]*", s["answer"]):
+            written = m.group().rstrip(".,;:!?")
+            url = written if written.startswith("http") else f"https://{written}"
+            if written in answer or url in answer or any(c["url"] == url for c in shown + cards):
+                continue
+            # "...using the 2026 LOST AND FOUND FORMS (Responses) (https://...)": the words before the bracket name it
+            before = s["answer"][:m.start()].rstrip()
+            words = re.split(r"\d+\.\s|[.:;]\s", before[:-1])[-1] if before.endswith("(") else ""
+            words = " ".join(words.split()[-8:])
+            words = re.sub(r"^(?:.*\busing|.*\bat|.*\bvia)\s+", "", words).removeprefix("the ").strip(" -")
+            cards.append({"id": url, "name": words or urlparse(url).hostname, "url": url})
+    return cards
+
+
 def reply(question: str, history: List[dict], knowledge: List[dict], announcements: List[dict], links: List[dict],
           ask: Optional[Callable[[str, List[dict]], Optional[str]]] = None) -> dict:
     """Pure answer logic. `ask(system, messages)` calls the models, or is None to skip them."""
@@ -161,8 +182,8 @@ def reply(question: str, history: List[dict], knowledge: List[dict], announcemen
         # a phone number or web address must come from what was cited, never from the model's own head
         cited_text = " ".join(f"{s['question']} {s['answer']}" for s in sources) + " " + " ".join(l["url"] for l in links)
         if sources and _grounded(answer, cited_text):
-            return {"answer": answer, "sources": sources, "unsure": False,
-                    "links": [{"id": l["id"], "name": l["name"], "url": l["url"]} for l in cited("L", links)[:3]]}
+            shown = [{"id": l["id"], "name": l["name"], "url": l["url"]} for l in cited("L", links)[:3]]
+            return {"answer": answer, "sources": sources, "unsure": False, "links": shown + _dropped(answer, sources, shown)}
         if not sources and "PUBLIC" in refs and _grounded(answer, ""):
             return {"answer": answer, "sources": [PUBLIC_SOURCE], "links": [], "unsure": False}
         return not_sure  # an answer with no source is not trusted
@@ -219,6 +240,7 @@ def _ask_models(system: str, messages: List[dict], max_tokens: int = 800, timeou
             if text:
                 return text
         except Exception as e:
+            logging.warning("Ezra: %s failed (%r); skipping it for a minute", model, e)
             _down_until[(url, model)] = time.time() + 60  # down, slow or out of credit: leave it alone for a minute
             if getattr(getattr(e, "response", None), "status_code", None) == 402:
                 _no_credit.add((url, model))

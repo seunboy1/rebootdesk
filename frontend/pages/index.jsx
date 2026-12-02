@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import Head from 'next/head'
-import { fetchLinks, fetchAnnouncements, fetchGiving, logQuestion, fetchMyQuestions, fetchLost, logLostItem, addLostPhoto, collectLostItem, lostPhotoUrl } from '../lib/api'
+import { fetchLinks, fetchAnnouncements, fetchGiving, logQuestion, fetchMyQuestions, fetchLost, logLostItem, addLostPhoto, lostPhotoUrl } from '../lib/api'
 import { DESKS, SESSIONS, LOST_FORM_URL, LOST_SHEET_URL } from '../lib/constants'
 import { copyText, ensureProtocol, keep, kept, lagosTime, shrinkPhoto } from '../lib/utils'
 import Gate from '../components/Gate'
@@ -75,7 +75,6 @@ function Directory({ signOut }) {
   const [stamp, setStamp] = useState(0) // changes after a new photo, so the picture is fetched afresh
   const [lostQ, setLostQ] = useState('')
   const [session, setSession] = useState('')
-  const [claiming, setClaiming] = useState(null)
   const [viewing, setViewing] = useState(null) // the item whose photo is open full size
 
   useEffect(() => {
@@ -236,21 +235,6 @@ function Directory({ signOut }) {
     say('Photo saved.')
     loadItems()
   })
-
-  async function recordCollection(e, found) {
-    e.preventDefault()
-    const f = new FormData(e.target)
-    try {
-      await collectLostItem(found.id, { collected_by: f.get('who'), collector_phone: f.get('phone'), proof: f.get('proof'), released_by: f.get('me') })
-      localStorage.setItem('rd_name', f.get('me').trim())
-      setName(f.get('me'))
-      setClaiming(null)
-      say('Collection recorded.')
-    } catch (err) {
-      say(err.message)
-    }
-    loadItems()
-  }
 
   return (
     <div className={s.page}>
@@ -467,21 +451,10 @@ function Directory({ signOut }) {
                   <div className={s.hd}><h3>{found.name}</h3><span className={`${s.pill} ${found.status === 'collected' ? s.done : s.open}`}>{found.status === 'collected' ? 'Collected' : 'With us'}</span></div>
                   {found.description && <p>{found.description}</p>}
                   <div className={s.meta}>Received by {found.received_by} · {lagosTime(found.created_at)}</div>
-                  {found.status === 'collected' && (
-                    <div className={s.answer}>Collected by {found.collected_by}{found.collector_phone && ` (${found.collector_phone})`} · {found.proof} · released by {found.released_by} · {lagosTime(found.collected_at)}</div>
-                  )}
-                  {found.status !== 'collected' && claiming !== found.id && (
-                    <div className={s.row} style={{ marginTop: 12 }}><button className={s.btn} onClick={() => setClaiming(found.id)}>Record collection</button></div>
-                  )}
-                  {found.status !== 'collected' && claiming === found.id && (
-                    <form className={s.inline} onSubmit={e => recordCollection(e, found)}>
-                      <label className={s.lab}>Collector's name<input className={s.field} name="who" required minLength={2} maxLength={80} /></label>
-                      <label className={s.lab}>Collector's phone number<input className={s.field} name="phone" type="tel" maxLength={40} /></label>
-                      <label className={s.lab}>How did they prove it is theirs?<input className={s.field} name="proof" required minLength={2} maxLength={300} placeholder="Unlocked the phone, described the contents…" /></label>
-                      <label className={s.lab}>Your name<input className={s.field} name="me" required minLength={2} maxLength={80} defaultValue={name} /></label>
-                      <button className={`${s.btn} ${s.btnRed}`}>Save and release item</button>
-                    </form>
-                  )}
+                  {/* who took it, and the proof, are records: leads see them in Admin, where items are released */}
+                  {found.status === 'collected'
+                    ? <div className={s.meta}>Collected · {lagosTime(found.collected_at)}</div>
+                    : <div className={s.meta}>To release it, a lead uses Admin › Lost & Found.</div>}
                 </div>
               ))}
             </div>

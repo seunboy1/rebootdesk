@@ -100,7 +100,6 @@
 textarea.field { resize: vertical; min-height: 84px; }
 select.field, .select { min-height: 47px; }
 .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-.inline { display: grid; gap: 10px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line2); }
 .seg { display: flex; gap: 8px; overflow-x: auto; }
 .seg button { font-size: 14px; font-weight: 500; background: var(--card); padding: 10px 16px; border-radius: 999px; color: var(--soft); white-space: nowrap; }
 .seg button.on { background: var(--red); color: #fff; }
@@ -223,6 +222,10 @@ a.btn { display: inline-block; }
 .gateCard h1 { font-size: 22px; font-weight: 600; }
 .gateCard p { color: var(--muted); font-size: 13px; }
 .error { color: var(--red); font-size: 13px; }
+/* the passcode box, with a Show button inside its right edge */
+.passBox { position: relative; }
+.passBox .field { padding-right: 70px; }
+.passShow { position: absolute; top: 50%; right: 6px; transform: translateY(-50%); font-size: 13px; font-weight: 600; color: var(--muted); padding: 8px 10px; min-height: 36px; }
 /* Lost and Found: the example banner */
 .notice { margin-top: 14px; background: var(--warn-tint); color: var(--warn); border-radius: 14px; padding: 12px 14px; font-size: 13px; }
 /* Lost and Found: an item's picture, or the place to add one */
