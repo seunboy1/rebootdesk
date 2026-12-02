@@ -278,7 +278,7 @@ function Dashboard({ signOut }) {
           ))}
         </nav>
         <div className={s.sideFoot}>
-          <button className={s.footLink} onClick={toggleSound} aria-pressed={!muted}><i>{muted ? '🔕' : '🔔'}</i><span>{muted ? 'Sound off for new questions' : 'Sound on for new questions'}</span></button>
+          <button className={s.footLink} onClick={toggleSound} aria-pressed={!muted} title="A chime when a new question comes in"><i>{muted ? '🔕' : '🔔'}</i><span>{muted ? 'Sound off' : 'Sound on'}</span></button>
           <a className={s.footLink} href="/"><i>🏠</i><span>View Info Desk</span></a>
           <button className={`${s.footLink} ${s.logout}`} onClick={signOut}><i>🚪</i><span>Sign Out</span></button>
         </div>
