@@ -148,6 +148,8 @@ def reply(question: str, history: List[dict], knowledge: List[dict], announcemen
 
         sources = [_source(k) for k in cited("K", knowledge)] + [
             {"label": "Announcement", "question": a["title"], "answer": a["message"]} for a in cited("A", announcements)]
+        # "what is the testimony link?" is answered by the link itself
+        sources = sources or [{"label": f"Links tab › {l['name']}", "question": "", "answer": ""} for l in cited("L", links)]
         # a phone number or web address must come from what was cited, never from the model's own head
         cited_text = " ".join(f"{s['question']} {s['answer']}" for s in sources) + " " + " ".join(l["url"] for l in links)
         if sources and _grounded(answer, cited_text):

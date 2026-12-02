@@ -26,13 +26,21 @@ def test_sourced_answer_with_link():
     assert r["links"] == [{"id": "l1", "name": "Join a MAP", "url": "https://www.joincci.org/map"}]
 
 
+def test_a_link_alone_is_a_source():
+    # "what is the MAP link?" is answered by the Links tab itself
+    r = ezra.reply("map link?", [], K, A, L, ask=lambda s, m: "Use the Join a MAP link.\nREFS: L1")
+    assert r["answer"] == "Use the Join a MAP link." and r["unsure"] is False
+    assert r["sources"] == [{"label": "Links tab › Join a MAP", "question": "", "answer": ""}]
+    assert r["links"] == [{"id": "l1", "name": "Join a MAP", "url": "https://www.joincci.org/map"}]
+
+
 def test_announcement_counts_as_a_source():
     r = ezra.reply("where is the europe desk", [], K, A, L, ask=lambda s, m: "Beside the central desk.\nREFS: A1")
     assert r["sources"][0]["label"] == "Announcement" and r["unsure"] is False
 
 
 def test_unsourced_or_badly_sourced_answer_becomes_not_sure():
-    for text in ["Certificates are at gate 3.", "Certificates are at gate 3.\nREFS: K99", "Try this.\nREFS: L1", "Not sure.\nREFS: NONE"]:
+    for text in ["Certificates are at gate 3.", "Certificates are at gate 3.\nREFS: K99", "Try this.\nREFS: L9", "Not sure.\nREFS: NONE"]:
         r = ezra.reply("certificates?", [], K, A, L, ask=lambda s, m, t=text: t)
         assert r == {"answer": ezra.NOT_SURE, "sources": [], "links": [], "unsure": True}, text
 
