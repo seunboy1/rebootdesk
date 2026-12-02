@@ -16,6 +16,7 @@ def clean_db():
     for rows in db._mem.values():
         rows.clear()
     auth.WRONG_PASSCODES.clear()
+    auth.CHAT_ASKS.clear()
     ezra.reset()
 
 

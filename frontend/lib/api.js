@@ -20,7 +20,7 @@ async function request(path, options = {}) {
     const err = await res.json().catch(() => ({ detail: res.statusText }))
     // a rejected form comes back as a list of problems; our own checks' sentences start "Value error, "
     const own = Array.isArray(err.detail) && err.detail.map(d => d.msg || '').find(m => m.startsWith('Value error, '))
-    throw new Error(typeof err.detail === 'string' ? err.detail : own ? own.slice(13) : 'Please check your details and try again.')
+    throw Object.assign(new Error(typeof err.detail === 'string' ? err.detail : own ? own.slice(13) : 'Please check your details and try again.'), { status: res.status })
   }
   return res.json()
 }
@@ -35,7 +35,15 @@ export const wakeBackend = () => request('/health').catch(() => {})
 export const fetchLinks = () => request('/links')
 export const fetchAnnouncements = () => request('/announcements')
 export const fetchGiving = () => request('/giving')
-export const askEzra = (question, history) => send('POST', '/chat', { question, history })
+// a random id this phone keeps, so Ezra's 20-a-minute limit counts each phone, not each stadium network
+function deviceId() {
+  try {
+    let id = localStorage.getItem('rd_device')
+    if (!id) localStorage.setItem('rd_device', id = Math.random().toString(36).slice(2) + Date.now().toString(36))
+    return id
+  } catch { return '' }
+}
+export const askEzra = (question, history) => request('/chat', { method: 'POST', body: JSON.stringify({ question, history }), headers: { 'X-Device': deviceId() } })
 export const logQuestion = (data) => send('POST', '/questions', data)
 export const fetchMyQuestions = (name) => request(`/questions?logged_by=${encodeURIComponent(name)}`)
 

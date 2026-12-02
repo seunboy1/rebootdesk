@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 
-from auth import check_not_blocked, client_ip, create_token, note_wrong_passcode, require_admin_for_image, require_team, require_team_for_image
+from auth import check_chat_limit, check_not_blocked, client_ip, create_token, note_wrong_passcode, require_admin_for_image, require_team, require_team_for_image
 from config import get_settings
 from models import ChatRequest, LoginRequest, LostItemIn, PhotoIn, QuestionIn
 from services import db, ezra
@@ -87,8 +87,9 @@ def my_questions(logged_by: str, role: str = Depends(require_team)):
 # ── Ezra ──────────────────────────────────────────────────────────────────────
 
 @router.post("/chat")
-def chat(body: ChatRequest, role: str = Depends(require_team)):
+def chat(body: ChatRequest, request: Request, role: str = Depends(require_team)):
     """Ezra: answer a team member's question from the knowledge base, with its sources."""
+    check_chat_limit(request)
     return ezra.answer(body.question, [turn.model_dump() for turn in body.history])
 
 

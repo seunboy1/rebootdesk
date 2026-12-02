@@ -33,8 +33,8 @@ export default function Ezra({ onLog, onQr }) {
     try {
       const r = await askEzra(question, history)
       setMsgs(m => [...m, { text: r.answer, sources: r.sources, links: r.links, unsure: r.unsure, question }])
-    } catch {
-      setMsgs(m => [...m, { text: "I couldn't reach the info desk just now. Please try again in a minute." }])
+    } catch (err) {
+      setMsgs(m => [...m, { text: err.status === 429 ? err.message : "I couldn't reach the info desk just now. Please try again in a minute." }])
     }
     setBusy(false)
   }

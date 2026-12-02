@@ -39,6 +39,29 @@ def check_not_blocked(ip: str) -> None:
         raise HTTPException(status_code=429, detail="Too many wrong passcodes. Try again in a minute.")
 
 
+# Ezra costs money per question and the team page has no passcode, so a stranger could run up the bill.
+# 20 a minute per phone (a random id the phone keeps); many phones share one stadium address, so that ceiling is higher.
+CHAT_ASKS = defaultdict(list)
+CHAT_PER_PHONE = 20
+CHAT_PER_ADDRESS = 120
+
+
+def check_chat_limit(request: Request) -> None:
+    now = time.time()
+    if len(CHAT_ASKS) > 10000:
+        CHAT_ASKS.clear()
+    keys = [("ip", client_ip(request), CHAT_PER_ADDRESS)]
+    phone = request.headers.get("x-device", "")[:64]
+    if phone:
+        keys.append(("phone", phone, CHAT_PER_PHONE))
+    for kind, key, limit in keys:
+        CHAT_ASKS[kind, key] = [t for t in CHAT_ASKS[kind, key] if now - t < WINDOW_SECONDS]
+        if len(CHAT_ASKS[kind, key]) >= limit:
+            raise HTTPException(status_code=429, detail="That's a lot of questions at once. Please wait a minute and ask again.")
+    for kind, key, _ in keys:
+        CHAT_ASKS[kind, key].append(now)
+
+
 def note_wrong_passcode(ip: str) -> None:
     if len(WRONG_PASSCODES) > 10000:  # don't let old addresses pile up forever
         WRONG_PASSCODES.clear()
