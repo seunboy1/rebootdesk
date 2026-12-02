@@ -25,6 +25,7 @@ STOP = set(
     "form page get find need want have about with reboot camp".split()
 )
 NOT_SURE = "I'm not sure about that one. It isn't in what I've been given, so please don't guess."
+UNCLEAR = "I don't quite understand the question. Could you ask it again more clearly? For example: \"What time does the gate open?\""
 OUT_OF_SCOPE = "That's outside what I can help with, as I only cover Reboot Camp and CCI. What would you like to know about Reboot Camp?"
 PUBLIC_SOURCE = {"label": "Public knowledge about CCI, not from the camp documents", "question": "", "answer": ""}
 SYSTEM = (
@@ -32,7 +33,9 @@ SYSTEM = (
     "member who will pass your answer to an attendee. Answer only from the INFORMATION below, in at most\n"
     "three short sentences of plain English (no bold, headings or lists), or one short sentence for each thing\n"
     "they ask if they ask several. You may reword, but keep every fact, name, time, place and direction\n"
-    "exactly as the INFORMATION gives it. If the answer is not there, say you are not sure. The team member\n"
+    "exactly as the INFORMATION gives it. If the answer is not there, say you are not sure. If they ask several\n"
+    "separate things, answer each one the INFORMATION covers, and say in a few words which one you are not sure\n"
+    "of; use REFS: NONE only when it covers none of them. The team member\n"
     "works at the information desk, so never tell them to ask the Information Desk: say what to do, or to ask\n"
     "their Supervisor. Never\n"
     "guess, and never write a phone number or web address that is not in the INFORMATION. If a LINK would\n"
@@ -40,6 +43,8 @@ SYSTEM = (
     "never say you lack its address. If the item you use gives a web address, copy it into your answer exactly.\n"
     "If the question is not about Reboot Camp, CCI or its church programmes (for example sport, news,\n"
     "homework or general chat), write nothing but this one line: REFS: OUT\n"
+    "If the message is too unclear to answer (for example one word such as \"help\" or \"link\"), write nothing\n"
+    "but this one line: REFS: UNCLEAR\n"
     "End with one last line listing every item you used, like this: REFS: K12, A1, L3\n"
     "Use those codes only on that last line, never inside your sentences.\n"
     "One exception: if the question is about Celebration Church International in general, not about Reboot\n"
@@ -112,7 +117,8 @@ def build_context(knowledge: List[dict], announcements: List[dict], links: List[
     )
 
 
-_NUMBER = re.compile(r"\+?\d[\d\s().\-]{5,}\d")
+# a space or dot only counts inside a number when a digit follows, so "5080233000.\n4) ..." isn't read as 50802330004
+_NUMBER = re.compile(r"\+?\d(?:[\d()\-]|[ \t.](?=[\d(])){5,}\d")
 _ADDRESS = re.compile(
     r"(?:https?://|www\.)\S+|\b[\w\-]+(?:\.[\w\-]+)*\.(?:com|org|net|ng|co|io|app|ly|shop|uk|us|ca|me|info)\b(?:/\S*)?", re.I)
 
@@ -138,7 +144,7 @@ def parse_reply(text: str) -> Tuple[str, List[str]]:
     if not found or text[found[-1].end():].strip():
         return text.strip(), []
     last = found[-1]
-    return text[:last.start()].rstrip(" *_`\n"), re.findall(r"[KAL]\d+|PUBLIC|OUT", last.group(1).upper())
+    return text[:last.start()].rstrip(" *_`\n"), re.findall(r"[KAL]\d+|PUBLIC|OUT|UNCLEAR", last.group(1).upper())
 
 
 def _dropped(answer: str, sources: List[dict], shown: List[dict]) -> List[dict]:
@@ -174,6 +180,8 @@ def reply(question: str, history: List[dict], knowledge: List[dict], announcemen
         answer, refs = parse_reply(text)
         if refs == ["OUT"]:
             return {"answer": OUT_OF_SCOPE, "sources": [], "links": [], "unsure": False}  # fixed wording, nothing to log
+        if refs == ["UNCLEAR"]:
+            return {"answer": UNCLEAR, "sources": [], "links": [], "unsure": False}
         answer = re.sub(r"\s*\((?:[KAL]\d+[,\s]*)+\)", "", answer)  # a stray "(K17)" means nothing to the team member
         answer = re.sub(r"(?:^|(?<=[.!?]))[^.!?]*(?<![A-Za-z])[KAL]\d+\b[^.!?]*[.!?]", "", answer).strip()  # nor "This is from K17."
         answer = answer.replace("**", "")  # the chat shows plain text

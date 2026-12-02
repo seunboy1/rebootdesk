@@ -244,3 +244,19 @@ def test_a_card_with_no_words_before_its_address_is_named_after_the_entry():
     r = ezra.reply("where do I log a found item", [], k, [], [], ask=lambda s, m: "Log it on the form.\nREFS: K1")
     assert r["links"] == [{"id": "https://bit.ly/RBC2026LOSTANDFOUND", "name": "Lost and found", "url": "https://bit.ly/RBC2026LOSTANDFOUND"}]
 
+
+
+def test_an_unclear_message_gets_asked_to_try_again():
+    r = ezra.reply("link", [], K, A, L, ask=lambda s, m: "REFS: UNCLEAR")
+    assert r == {"answer": ezra.UNCLEAR, "sources": [], "links": [], "unsure": False}
+    assert "ask it again" in ezra.UNCLEAR
+
+
+def test_a_numbered_list_does_not_glue_its_numbers_onto_an_account_number():
+    k = [{"source": "General FAQ", "section": "Giving", "question": "How can I give?", "answer": "FIDELITY BANK 5080233000."}]
+    for text in ("3) Fidelity Bank 5080233000.\n4) Not sure about wifi.", "3) Fidelity Bank 5080233000. 4) Not sure about wifi."):
+        r = ezra.reply("give", [], k, [], [], ask=lambda s, m: f"{text}\nREFS: K1")
+        assert r["answer"] != ezra.NOT_SURE, text
+    # an invented number is still caught
+    r = ezra.reply("give", [], k, [], [], ask=lambda s, m: "Call 0803 555 1234.\nREFS: K1")
+    assert r["answer"] == ezra.NOT_SURE
