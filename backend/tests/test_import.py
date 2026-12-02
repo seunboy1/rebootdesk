@@ -66,6 +66,13 @@ def test_private_google_link_says_so(monkeypatch, online):
     assert "private" in e.value.detail and "Anyone with the link" in e.value.detail
 
 
+def test_google_link_not_found_may_be_private(monkeypatch, online):
+    monkeypatch.setattr(documents, "_get", lambda url: _Resp(url, status=404))
+    with pytest.raises(HTTPException) as e:
+        documents.from_url("https://docs.google.com/document/d/NOPE/edit")
+    assert "private" in e.value.detail
+
+
 def test_web_page_text(monkeypatch, online):
     page = b"<html><script>x()</script><p>Gates&nbsp;open at 5 am daily, all week.</p></html>"
     monkeypatch.setattr(documents, "_get", lambda url: _Resp(url, ctype="text/html", body=page))

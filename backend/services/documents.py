@@ -11,8 +11,8 @@ import httpx
 from fastapi import HTTPException
 
 MAX_BYTES = 10 * 1024 * 1024
-PRIVATE = ("This link is private, so RebootDesk can't read it. In Google Docs or Sheets, open Share, "
-           "set General access to 'Anyone with the link' (Viewer), then try again.")
+SHARE_TIP = "In Google Docs or Sheets, open Share, set General access to 'Anyone with the link' (Viewer), then try again."
+PRIVATE = "This link is private, so RebootDesk can't read it. " + SHARE_TIP
 
 
 def _fail(message: str):
@@ -112,7 +112,9 @@ def from_url(url: str) -> str:
     if final.startswith("accounts.google.") or r.status_code in (401, 403):
         _fail(PRIVATE)
     if r.status_code == 404:
-        _fail("That link wasn't found. Check it opens in your browser, then try again.")
+        # Google answers "not found" for some private files too
+        _fail("This link is private or doesn't exist. " + SHARE_TIP if "google.com" in url
+              else "That link wasn't found. Check it opens in your browser, then try again.")
     if r.status_code >= 400:
         _fail(f"That link couldn't be read (error {r.status_code}). Try again in a moment.")
     if len(r.content) > MAX_BYTES:
