@@ -16,6 +16,15 @@ DESKS = (
 # The online desk always contacts the attendee with the answer. FOLLOW_UPS is still accepted from phones on the old form.
 CONTACT_TAKEN = "Contact details taken"
 FOLLOW_UPS = (CONTACT_TAKEN, "Attendee on standby or will return")
+# Nigerian mobiles (0803…, +234 803…), or any other country's number written with its + code
+PHONE = r"0[789][01]\d{8}|\+?234[789][01]\d{8}|\+(?!234)[1-9]\d{7,14}"
+EMAIL_TYPOS = {d: right for right, wrongs in {
+    "gmail.com": ("gmail.con", "gmail.co", "gmial.com", "gmai.com", "gamil.com", "gmail.cm", "gmal.com", "gmail.om"),
+    "yahoo.com": ("yahoo.con", "yaho.com", "yahooo.com", "yahoo.cm", "yhoo.com"),
+    "hotmail.com": ("hotmail.con", "hotmial.com", "hotmai.com", "hotmail.cm"),
+    "outlook.com": ("outlook.con", "outlok.com", "outlook.cm"),
+    "icloud.com": ("icloud.con", "iclod.com", "icloud.cm"),
+}.items() for d in wrongs}
 SESSIONS = ("Thursday Evening", "Friday Morning", "Friday Evening", "Saturday Morning", "Saturday Vigil", "Sunday Service")
 # A picture arrives as text, already shrunk by the phone. 700,000 characters is about half a megabyte.
 Photo = Annotated[str, Field(max_length=700_000, pattern=r"^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$")]
@@ -39,11 +48,15 @@ class QuestionIn(BaseModel):
     def contact_is_given(self):
         self.follow_up = CONTACT_TAKEN
         if self.contact_type == "email":
-            if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[A-Za-z]{2,}", self.attendee_contact):
-                raise ValueError("Enter the attendee's full email address.")
+            email = self.attendee_contact.lower()
+            if ".." in email or not re.fullmatch(r"[a-z0-9_%+'-]+(\.[a-z0-9_%+'-]+)*@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}", email):
+                raise ValueError("Enter the attendee's full email address, like name@gmail.com.")
+            meant = EMAIL_TYPOS.get(email.split("@")[1])
+            if meant:
+                raise ValueError(f"Check the email: did you mean {email.split('@')[0]}@{meant}?")
         elif self.contact_type == "phone":
-            if len(re.sub(r"\D", "", self.attendee_contact)) < 7 or not re.fullmatch(r"[\d\s()+\-]+", self.attendee_contact):
-                raise ValueError("Enter the attendee's phone number.")
+            if not re.fullmatch(PHONE, re.sub(r"[\s()\-]", "", self.attendee_contact)):
+                raise ValueError("Enter a full phone number: 11 digits like 0803 123 4567, or +country code for a number abroad.")
         else:
             raise ValueError("Choose phone number or email, and enter it.")
         return self

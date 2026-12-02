@@ -38,6 +38,23 @@ def test_attendee_contact_is_always_needed(client, team):
     assert client.post("/questions", json={**Q, "attendee_contact": "12"}, headers=team).status_code == 422
     assert client.post("/questions", json={**Q, "contact_type": "email", "attendee_contact": "ade@example.com"}, headers=team).status_code == 201
     assert client.post("/questions", json={**Q, "attendee_contact": "+234 800 000 0000"}, headers=team).status_code == 201
+
+
+def test_attendee_contact_must_look_real(client, team):
+    def status(kind, contact):
+        return client.post("/questions", json={**Q, "contact_type": kind, "attendee_contact": contact}, headers=team).status_code
+    for wrong in ("1346489305", "0803 123 456", "0803 123 45678", "0603 123 4567", "+234 0803 123 4567", "+12"):
+        assert status("phone", wrong) == 422, wrong
+    for right in ("08031234567", "0905-123-4567", "+2348031234567", "2348031234567", "+44 7700 900123"):
+        assert status("phone", right) == 201, right
+    for wrong in ("ade@gmail.con", "ade@gmial.com", "ade@yahoo.con", "ade@example", "ade..b@example.com"):
+        assert status("email", wrong) == 422, wrong
+    detail = client.post("/questions", json={**Q, "contact_type": "email", "attendee_contact": "ade@gmail.con"}, headers=team).json()
+    assert "gmail.com" in str(detail)
+
+
+def test_old_form_still_needs_contact(client, team):
+    bare = {k: v for k, v in Q.items() if k not in ("contact_type", "attendee_contact")}
     # a phone still showing the old form sends "on standby": the contact is needed all the same
     assert client.post("/questions", json={**bare, "follow_up": "Attendee on standby or will return"}, headers=team).status_code == 422
     assert client.post("/questions", json={k: v for k, v in Q.items() if k != "attendee_name"}, headers=team).status_code == 422

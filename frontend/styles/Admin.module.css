@@ -42,7 +42,8 @@
 .desc { font-size: 11px; color: var(--ink3); display: block; }
 .text { font-size: 13px; color: var(--ink2); }
 .url { font-size: 12px; color: var(--ink3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
-.cat { font-size: 11px; font-weight: 500; padding: 3px 9px; border-radius: 20px; background: var(--amber-light); color: var(--amber); white-space: nowrap; }
+/* a long source such as "Info Desk Structure and Code of Conduct" wraps inside its column instead of running under the buttons */
+.cat { font-size: 11px; font-weight: 500; padding: 3px 9px; border-radius: 12px; background: var(--amber-light); color: var(--amber); display: inline-block; max-width: 100%; }
 .status { font-size: 11px; font-weight: 500; padding: 3px 8px; border-radius: 20px; white-space: nowrap; }
 .sOpen { background: var(--amber-light); color: var(--amber); }
 .sOk { background: var(--teal-light); color: var(--teal); }
@@ -53,7 +54,7 @@
 .edit { background: var(--surface2); border: 1px solid var(--surface3); color: var(--ink2); }
 .del { background: var(--coral-light); color: var(--coral); }
 .answerBtn { background: var(--gold); color: #fff; }
-.cQ { grid-template-columns: 2.4fr 1.3fr 1.3fr 90px 100px; }
+.cQ { grid-template-columns: 2.4fr 1.2fr 1fr 1.2fr 90px 100px; }
 .cK { grid-template-columns: 1.5fr 2.2fr 1.3fr 120px; }
 .cL { grid-template-columns: 1.6fr 100px 1.8fr 70px 80px 120px; }
 .cA { grid-template-columns: 1.4fr 2.4fr 90px 120px; }
@@ -123,3 +124,4 @@ textarea.field { min-height: 110px; resize: vertical; }
 .change input { width: 17px; height: 17px; margin-top: 2px; flex: none; accent-color: var(--gold); }
 .change div { display: grid; gap: 4px; justify-items: start; }
 .change del { color: var(--ink3); }
+.textBtn { text-decoration: underline; color: var(--gold); font-size: inherit; font-weight: 600; }

@@ -101,6 +101,7 @@ function Dashboard({ signOut }) {
   const [fresh, setFresh] = useState(new Set()) // questions that came in while this page was open; NEW until answered
   const [muted, setMuted] = useState(false)
   const known = useRef(null) // open questions already seen, so only a new one chimes
+  const fileBox = useRef(null)
 
   useEffect(() => { setMuted(localStorage.getItem('rd_mute') === '1') }, [])
 
@@ -298,7 +299,7 @@ function Dashboard({ signOut }) {
                 </div>
               </div>
               <div className={s.table}>
-                <div className={`${s.row} ${s.head} ${s.cQ}`}><span>Question</span><span>Logged by</span><span>Attendee</span><span>Status</span><span>Action</span></div>
+                <div className={`${s.row} ${s.head} ${s.cQ}`}><span>Question</span><span>Logged by</span><span>Answered by</span><span>Attendee</span><span>Status</span><span>Action</span></div>
                 {shownQuestions.length === 0 && !loadError && <div className={s.tableEmpty}>{filter === 'open' ? 'No open questions. New ones appear here by themselves.' : 'Nothing here yet.'}</div>}
                 {shownQuestions.map(q => (
                   <div key={q.id} className={`${s.row} ${s.cQ}`}>
@@ -306,14 +307,15 @@ function Dashboard({ signOut }) {
                       {fresh.has(q.id) && q.status === 'open' && <span className={s.newTag}>NEW</span>}
                       <span className={s.name}>{q.question}</span>
                       <span className={s.desc}>{lagosTime(q.created_at)}</span>
-                      {q.status === 'answered' && <span className={s.answerText}>{q.answer}<span className={s.desc}>{q.answered_by} · {lagosTime(q.answered_at)}</span></span>}
+                      {q.status === 'answered' && <span className={s.answerText}>{q.answer}<span className={s.desc}>{lagosTime(q.answered_at)}</span></span>}
                       {q.teach_status === 'pending' && <span className={s.teachNote}>Ezra is still learning this answer. <button onClick={() => teachAgain(q)}>Try now</button></span>}
                       {q.teach_status === 'failed' && <span className={`${s.teachNote} ${s.teachFailed}`}>Ezra could not learn this answer. <button onClick={() => teachAgain(q)}>Try again</button></span>}
                       {taughtNote(q) && (
                         <span className={s.taughtNote}>{taughtNote(q)} {q.taught_action !== 'undone' && <button onClick={() => undoTeach(q)}>Undo</button>}</span>
                       )}
                     </div>
-                    <div data-l="Logged by"><span className={s.text}>{q.logged_by} · {q.desk}</span></div>
+                    <div data-l="Logged by"><span className={s.text}>{q.logged_by}</span><span className={s.desc}>{q.desk}</span></div>
+                    <div data-l="Answered by"><span className={s.text}>{q.status === 'answered' ? q.answered_by : '—'}</span></div>
                     <div data-l="Attendee">
                       <span className={s.text}>{q.attendee_name}</span>
                       {q.follow_up === CONTACT_TAKEN
@@ -409,10 +411,10 @@ function Dashboard({ signOut }) {
               <form className={s.stack} onSubmit={readDocument}>
                 <p className={s.text}>Paste a link to a Google Doc, Google Sheet or web page, or choose a PDF or Word file. Ezra reads it and shows what is new or changed. Nothing changes until you apply it.</p>
                 <label className={s.lab}>Link
-                  <input className={s.field} type="url" placeholder="https://docs.google.com/document/d/…" value={modal.url} onChange={e => setModal({ ...modal, url: e.target.value, file: null })} /></label>
+                  <input className={s.field} type="url" placeholder="https://docs.google.com/document/d/…" value={modal.url} onChange={e => { if (fileBox.current) fileBox.current.value = ''; setModal({ ...modal, url: e.target.value, file: null }) }} /></label>
                 <label className={s.lab}>Or a file (PDF, Word or text)
-                  <input className={s.field} type="file" accept=".pdf,.docx,.txt,.csv,.md" onChange={pickDocument} /></label>
-                {modal.file && <p className={s.desc}>Chosen: {modal.file.name}</p>}
+                  <input ref={fileBox} className={s.field} type="file" accept=".pdf,.docx,.txt,.csv,.md" onChange={pickDocument} /></label>
+                {modal.file && <p className={s.desc}>Chosen: {modal.file.name} · <button type="button" className={s.textBtn} onClick={() => { fileBox.current.value = ''; setModal({ ...modal, file: null }) }}>Remove</button></p>}
                 {error && <p className={s.formError} role="alert">{error}</p>}
                 <div className={s.formActs}>
                   <button type="button" className={s.cancel} onClick={() => setModal(null)}>Cancel</button>

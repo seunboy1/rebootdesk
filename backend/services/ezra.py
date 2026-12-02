@@ -47,6 +47,7 @@ SYSTEM = (
 _cache = {"data": None, "stale": False, "retry_at": 0.0}
 _lock = threading.Lock()
 _down_until = {}  # (provider address, model) -> when to try it again
+_no_credit = set()  # (provider address, model) whose account said it has no money left
 
 
 def refresh() -> None:
@@ -63,6 +64,7 @@ def reset() -> None:
     with _lock:
         _cache.update(data=None, stale=False, retry_at=0.0)
     _down_until.clear()
+    _no_credit.clear()
 
 
 def _words(text: str) -> List[str]:
@@ -213,10 +215,13 @@ def _ask_models(system: str, messages: List[dict], max_tokens: int = 800, timeou
             )
             r.raise_for_status()
             text = (r.json()["choices"][0]["message"]["content"] or "").strip()
+            _no_credit.discard((url, model))
             if text:
                 return text
-        except Exception:
+        except Exception as e:
             _down_until[(url, model)] = time.time() + 60  # down, slow or out of credit: leave it alone for a minute
+            if getattr(getattr(e, "response", None), "status_code", None) == 402:
+                _no_credit.add((url, model))
     return None
 
 
@@ -247,6 +252,9 @@ def compare(text: str, entries: List[dict]) -> List[dict]:
     try:
         items = json.loads(reply_text[reply_text.index("["):reply_text.rindex("]") + 1])
     except (TypeError, ValueError, AttributeError):
+        if reply_text is None and _providers() and all((url, model) in _no_credit for url, _, model in _providers()):
+            raise RuntimeError("Ezra's AI credit has run out, so it can't read documents (and is answering questions "
+                               "from the FAQ wording only). Top up the OpenRouter account, then try again.")
         raise RuntimeError("Ezra couldn't read this document just now. Please try again in a minute.")
     changes = []
     for item in items if isinstance(items, list) else []:

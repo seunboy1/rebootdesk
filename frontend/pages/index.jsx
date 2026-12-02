@@ -59,6 +59,7 @@ function Directory({ signOut }) {
   const [name, setName] = useState('')
   const [form, setForm] = useState(EMPTY_QUESTION)
   const [mine, setMine] = useState([])
+  const [cleared, setCleared] = useState([]) // answered questions this member has finished with, hidden on this phone only
   const [saving, setSaving] = useState(false)
   const [formError, setFormError] = useState('')
 
@@ -86,6 +87,7 @@ function Directory({ signOut }) {
     if (old.giving) setAccounts(old.giving.rows)
     if (old.lost) { setItems(old.lost.rows); setItemsLoaded(true) }
     if (old.mine) setMine(old.mine.rows)
+    try { setCleared(JSON.parse(localStorage.getItem('rd_cleared') || '[]')) } catch { }
     Promise.all([fetchLinks(), fetchAnnouncements()])
       .then(([l, a]) => { setLinks(keep('links', l)); setAnnouncements(keep('announcements', a)); setLoaded(true); setSavedAt('') })
       .catch(() => old.links ? setSavedAt(old.links.at) : setLoadError("We couldn't load the links. Check your connection and reload the page."))
@@ -143,6 +145,21 @@ function Directory({ signOut }) {
         </div>
       </div>
     )
+  }
+
+  const shown = mine.filter(m => !cleared.includes(m.id))
+  function clearQuestion(id) {
+    // keep only ids still on the list, so the saved list never grows past the member's own questions
+    const next = [...cleared, id].filter(c => mine.some(m => m.id === c))
+    setCleared(next)
+    try { localStorage.setItem('rd_cleared', JSON.stringify(next)) } catch { }
+  }
+
+  // on a new phone, typing your name brings back the questions you logged elsewhere
+  function showMine() {
+    if (name.trim().length < 2) return
+    localStorage.setItem('rd_name', name.trim())
+    fetchMyQuestions(name.trim()).then(m => setMine(keep('mine', m))).catch(() => {})
   }
 
   async function submitQuestion(e) {
@@ -338,19 +355,20 @@ function Directory({ signOut }) {
                   ? <label className={s.lab}>Attendee's email<input className={s.field} type="email" required maxLength={120} placeholder="name@example.com" value={form.attendee_contact} onChange={e => setForm({ ...form, attendee_contact: e.target.value })} /></label>
                   : <label className={s.lab}>Attendee's phone number<input className={s.field} type="tel" inputMode="tel" required minLength={7} maxLength={40} pattern="[0-9 ()+\-]{7,}" title="A phone number, for example 08031234567" placeholder="0803 123 4567" value={form.attendee_contact} onChange={e => setForm({ ...form, attendee_contact: e.target.value })} /></label>}
               </div>
-              <label className={s.lab}>Your name (so your questions show under "My questions")<input className={s.field} autoComplete="name" minLength={2} maxLength={80} required value={name} onChange={e => setName(e.target.value)} /></label>
+              <label className={s.lab}>Your name (so your questions show under "My questions")<input className={s.field} autoComplete="name" minLength={2} maxLength={80} required value={name} onChange={e => setName(e.target.value)} onBlur={showMine} /></label>
               {formError && <p className={s.error} role="alert">{formError}</p>}
               <button className={`${s.btn} ${s.btnRed}`} disabled={saving}>{saving ? 'Sending…' : 'Submit question'}</button>
             </form>
 
             <div className={s.sec}><Icon name="question" />My questions</div>
-            {mine.length === 0 && <p className={s.empty}>Questions you log will show here with their answers.</p>}
+            {shown.length === 0 && <p className={s.empty}>Questions you log will show here with their answers.</p>}
             <div className={s.cards}>
-              {mine.map(m => (
+              {shown.map(m => (
                 <div key={m.id} className={s.card}>
                   <div className={s.hd}><h3>{m.question}</h3><span className={`${s.pill} ${m.status === 'answered' ? s.done : s.open}`}>{m.status === 'answered' ? 'Answered' : 'Open'}</span></div>
                   {m.status === 'answered' && <div className={s.answer}>{m.answer}</div>}
                   <div className={s.meta}>{m.desk} · logged {lagosTime(m.created_at)}{m.status === 'answered' && ` · answered by ${m.answered_by}`}</div>
+                  {m.status === 'answered' && <button className={s.clearBtn} onClick={() => clearQuestion(m.id)}>Clear</button>}
                 </div>
               ))}
             </div>

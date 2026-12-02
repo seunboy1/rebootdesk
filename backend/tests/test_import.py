@@ -104,6 +104,17 @@ def test_compare_lists_only_new_and_changed_entries(monkeypatch):
         ezra.compare("doc text", entries)
 
 
+def test_compare_says_when_ai_credit_has_run_out(monkeypatch):
+    import httpx
+    url = "https://openrouter.ai/api/v1/chat/completions"
+    monkeypatch.setattr(ezra, "_providers", lambda: [(url, "key", "model-a"), (url, "key", "model-b")])
+    monkeypatch.setattr(ezra.httpx, "post", lambda *a, **kw: httpx.Response(402, request=httpx.Request("POST", url)))
+    ezra.reset()
+    with pytest.raises(RuntimeError, match="credit"):
+        ezra.compare("doc text", [])
+    ezra.reset()
+
+
 def test_import_route(client, admin, monkeypatch):
     db.insert("knowledge", {"source": "General FAQ", "section": "", "question": "When do gates open?", "answer": "5 am."})
     monkeypatch.setattr(ezra, "_ask_models", lambda s, m, **kw: '[{"k": null, "section": "", "question": "Is food sold?", "answer": "Yes."}]')

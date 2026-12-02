@@ -23,3 +23,7 @@ __pycache__/
 
 # Build ledger (local scratch)
 .superpowers/
+
+# Screen recordings dropped in for review
+*.mp4
+*.mov
