@@ -1,7 +1,8 @@
 from config import get_settings
 from services import db, ezra
 
-Q = {"question": "Is there a charging point?", "logged_by": "Tolu", "desk": "Lagos Region", "follow_up": "Attendee on standby or will return", "attendee_name": "Mrs Ade"}
+Q = {"question": "Is there a charging point?", "logged_by": "Tolu", "desk": "Lagos Region", "attendee_name": "Mrs Ade",
+     "contact_type": "phone", "attendee_contact": "0800 000 0000"}
 
 
 def test_team_cannot_reach_admin(client, team, monkeypatch):
@@ -145,3 +146,37 @@ def test_giving_accounts_are_managed_shown_and_known_to_ezra(client, team, admin
     client.post("/chat", json={"question": "account number?"}, headers=team)
     assert "1911730079" not in seen["s"]  # a hidden account is not given out by Ezra either
     assert client.post("/admin/giving", json={**account, "account_number": ""}, headers=admin).status_code == 422
+
+
+def _answer(client, team, admin, text, question=Q):
+    qid = client.post("/questions", json=question, headers=team).json()["id"]
+    client.put(f"/admin/questions/{qid}/answer", json={"answer": text, "answered_by": "Deborah"}, headers=admin)
+    return qid, db.select("questions", id=qid)[0]
+
+
+def test_an_answer_updates_a_matching_online_desk_entry_and_can_be_undone(client, team, admin, monkeypatch):
+    kid = db.insert("knowledge", {"source": "Online desk", "section": "", "question": "Where can I charge my phone?", "answer": "At gate 2."})
+    monkeypatch.setattr(ezra, "_ask_models", lambda s, m: "1")  # the model says entry 1 asks the same thing
+    qid, q = _answer(client, team, admin, "Beside the Central Information Desk.")
+    assert [k["answer"] for k in db.select("knowledge")] == ["Beside the Central Information Desk."]
+    assert (q["taught_action"], q["taught_id"], q["taught_before"]) == ("updated", kid, "At gate 2.")
+    assert client.post(f"/admin/questions/{qid}/undo-teach", headers=admin).json() == {"ok": True}
+    assert db.select("knowledge")[0]["answer"] == "At gate 2." and db.select("questions", id=qid)[0]["taught_action"] == "undone"
+    assert client.post(f"/admin/questions/{qid}/undo-teach", headers=admin).status_code == 409
+
+
+def test_an_answer_never_overwrites_the_faq(client, team, admin, monkeypatch):
+    db.insert("knowledge", {"source": "General FAQ", "section": "Facilities", "question": "Where can I charge my phone?", "answer": "At gate 2."})
+    monkeypatch.setattr(ezra, "_ask_models", lambda s, m: "1")
+    qid, q = _answer(client, team, admin, "Beside the Central Information Desk.")
+    assert [k["answer"] for k in db.select("knowledge")] == ["At gate 2.", "Beside the Central Information Desk."]
+    assert q["taught_action"] == "added_beside_faq" and q["taught_before"] == "Where can I charge my phone?"
+    client.post(f"/admin/questions/{qid}/undo-teach", headers=admin)
+    assert [k["answer"] for k in db.select("knowledge")] == ["At gate 2."]  # undo removes only the new entry
+
+
+def test_a_new_answer_is_added_when_nothing_matches(client, team, admin, monkeypatch):
+    db.insert("knowledge", {"source": "Online desk", "section": "", "question": "Is there parking?", "answer": "Yes."})
+    monkeypatch.setattr(ezra, "_ask_models", lambda s, m: "NONE")
+    qid, q = _answer(client, team, admin, "Beside the desk.")
+    assert len(db.select("knowledge")) == 2 and q["taught_action"] == "added" and q["taught_before"] == ""

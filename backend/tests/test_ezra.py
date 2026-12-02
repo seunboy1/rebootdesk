@@ -34,6 +34,12 @@ def test_a_link_alone_is_a_source():
     assert r["links"] == [{"id": "l1", "name": "Join a MAP", "url": "https://www.joincci.org/map"}]
 
 
+def test_off_topic_question_gets_a_polite_redirect():
+    r = ezra.reply("who won the football?", [], K, A, L, ask=lambda s, m: "REFS: OUT")
+    assert r == {"answer": ezra.OUT_OF_SCOPE, "sources": [], "links": [], "unsure": False}
+    assert "Reboot Camp" in ezra.OUT_OF_SCOPE and "REFS: OUT" in ezra.SYSTEM
+
+
 def test_announcement_counts_as_a_source():
     r = ezra.reply("where is the europe desk", [], K, A, L, ask=lambda s, m: "Beside the central desk.\nREFS: A1")
     assert r["sources"][0]["label"] == "Announcement" and r["unsure"] is False

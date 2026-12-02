@@ -1,4 +1,5 @@
 """The Admin page's routes, for leads and the online desk. Every one needs the admin password."""
+import base64
 import logging
 import threading
 import time
@@ -7,8 +8,8 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException
 
 from auth import require_admin
-from models import AnnouncementIn, AnswerIn, GivingIn, KnowledgeIn, LinkIn
-from services import db, ezra
+from models import AnnouncementIn, AnswerIn, GivingIn, ImportIn, KnowledgeIn, LinkIn
+from services import db, documents, ezra
 
 router = APIRouter(prefix="/admin", dependencies=[Depends(require_admin)])
 
@@ -66,11 +67,22 @@ def _in_background(work, *args) -> None:
     threading.Thread(target=work, args=args, daemon=True).start()
 
 
+TAUGHT = ("Online desk", "Admin")  # entries written here; the FAQ documents' own entries are never overwritten
+
+
 def _teach(question: dict) -> bool:
+    """Update the entry that already asks this question, or add a new one. A matching FAQ entry stays as it is."""
     try:
-        db.insert("knowledge", {"source": "Online desk", "section": "",
-                                "question": question["question"], "answer": question["answer"]})
-        db.update("questions", question["id"], {"teach_status": ""})
+        match = ezra.similar(question["question"], db.select("knowledge"))
+        if match and match["source"] in TAUGHT:
+            db.update("knowledge", match["id"], {"answer": question["answer"]})
+            done = {"taught_id": match["id"], "taught_action": "updated", "taught_before": match["answer"]}
+        else:
+            kid = db.insert("knowledge", {"source": "Online desk", "section": "",
+                                          "question": question["question"], "answer": question["answer"]})
+            done = {"taught_id": kid, "taught_action": "added_beside_faq" if match else "added",
+                    "taught_before": match["question"] if match else ""}
+        db.update("questions", question["id"], {"teach_status": "", **done})
     except Exception:
         logging.exception("could not teach Ezra an answer")
         return False
@@ -104,6 +116,41 @@ def answer_question(question_id: str, body: AnswerIn):
             logging.exception("could not mark the teaching as pending")
         _in_background(_keep_teaching, question)
     return {"ok": True, "taught": taught}
+
+
+@router.post("/knowledge/import")
+def import_document(body: ImportIn):
+    """Read a document or link and list what it would add or change. Nothing is saved: the lead reviews and applies."""
+    if body.url:
+        text = documents.from_url(body.url)
+    else:
+        try:
+            data = base64.b64decode(body.data, validate=True)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="That file didn't upload properly. Please try again.")
+        text = documents.from_file(body.filename, data)
+    try:
+        return {"changes": ezra.compare(text, db.select("knowledge"))}
+    except RuntimeError as e:
+        raise HTTPException(status_code=503, detail=str(e))
+
+
+@router.post("/questions/{question_id}/undo-teach")
+def undo_teach(question_id: str):
+    """Put Ezra's knowledge back as it was before this answer was taught."""
+    found = db.select("questions", id=question_id)
+    if not found:
+        raise HTTPException(status_code=404, detail="Not found")
+    q = found[0]
+    if q["taught_action"] == "updated":
+        db.update("knowledge", q["taught_id"], {"answer": q["taught_before"]})
+    elif q["taught_action"] in ("added", "added_beside_faq"):
+        db.delete("knowledge", q["taught_id"])
+    else:
+        raise HTTPException(status_code=409, detail="There is nothing to undo.")
+    db.update("questions", question_id, {"taught_action": "undone"})
+    ezra.refresh()
+    return {"ok": True}
 
 
 @router.post("/questions/{question_id}/teach")

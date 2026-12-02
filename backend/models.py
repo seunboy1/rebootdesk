@@ -13,7 +13,7 @@ DESKS = (
     "Central Information Desk", "Lost and Found", "Lagos Region", "South West Region", "South South Region",
     "Northern Region", "Europe Region", "United States and Canada Region", "Australia Region", "Online Information Desk",
 )
-# How the answer gets back to the attendee: either we took a way to reach them, or they are waiting or will come back
+# The online desk always contacts the attendee with the answer. FOLLOW_UPS is still accepted from phones on the old form.
 CONTACT_TAKEN = "Contact details taken"
 FOLLOW_UPS = (CONTACT_TAKEN, "Attendee on standby or will return")
 SESSIONS = ("Thursday Evening", "Friday Morning", "Friday Evening", "Saturday Morning", "Saturday Vigil", "Sunday Service")
@@ -31,16 +31,14 @@ class QuestionIn(BaseModel):
     logged_by: str = Field(min_length=2, max_length=80)
     desk: Literal[DESKS]
     attendee_name: str = Field(min_length=2, max_length=80)
-    follow_up: Literal[FOLLOW_UPS]
+    follow_up: Literal[FOLLOW_UPS] = CONTACT_TAKEN
     contact_type: Literal["phone", "email", ""] = ""
     attendee_contact: str = Field(default="", max_length=120)
 
     @model_validator(mode="after")
-    def contact_matches_the_choice(self):
-        if self.follow_up != CONTACT_TAKEN:
-            # on standby: no contact was taken, so none is kept
-            self.contact_type = self.attendee_contact = ""
-        elif self.contact_type == "email":
+    def contact_is_given(self):
+        self.follow_up = CONTACT_TAKEN
+        if self.contact_type == "email":
             if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[A-Za-z]{2,}", self.attendee_contact):
                 raise ValueError("Enter the attendee's full email address.")
         elif self.contact_type == "phone":
@@ -115,6 +113,19 @@ class KnowledgeIn(BaseModel):
     answer: str = Field(min_length=1, max_length=3000)
     source: str = Field(default="Admin", max_length=60)
     section: str = Field(default="", max_length=100)
+
+
+class ImportIn(BaseModel):
+    """A document for Ezra's knowledge: a link, or a file sent as base64 text."""
+    url: str = Field(default="", max_length=1000)
+    filename: str = Field(default="", max_length=200)
+    data: str = Field(default="", max_length=14_000_000)  # about 10 MB once decoded
+
+    @model_validator(mode="after")
+    def one_of_them(self):
+        if not self.url and not (self.filename and self.data):
+            raise ValueError("Paste a link or choose a file.")
+        return self
 
 
 class AnswerIn(BaseModel):

@@ -17,7 +17,11 @@ export default function Gate({ role, children }) {
     if (role === 'admin') return setState('ask')
     setState('loading')
     // the team page only asks for a passcode once the unit has set one
-    fetchConfig().then(c => setState(c.team_passcode_required ? 'ask' : 'open')).catch(() => setState('down'))
+    // with no signal, an open team page stays open, from the last answer kept on the phone
+    fetchConfig().then(c => {
+      localStorage.setItem('rd_open', c.team_passcode_required ? '0' : '1')
+      setState(c.team_passcode_required ? 'ask' : 'open')
+    }).catch(() => setState(localStorage.getItem('rd_open') === '1' ? 'open' : 'down'))
   }
   useEffect(check, [])
 

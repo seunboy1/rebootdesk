@@ -4,6 +4,7 @@ Every question goes to a model together with the whole knowledge base, and the
 model must name the items it used. An answer that names none is thrown away.
 If no model answers, we fall back to matching the question against the FAQ.
 """
+import json
 import logging
 import re
 import threading
@@ -23,6 +24,7 @@ STOP = set(
     "form page get find need want have about with reboot camp".split()
 )
 NOT_SURE = "I'm not sure about that one. It isn't in what I've been given, so please don't guess."
+OUT_OF_SCOPE = "That's outside what I can help with, as I only cover Reboot Camp and CCI. What would you like to know about Reboot Camp?"
 PUBLIC_SOURCE = {"label": "Public knowledge about CCI, not from the camp documents", "question": "", "answer": ""}
 SYSTEM = (
     "You are Ezra, the helper for the Reboot Camp 2026 information desk team. You are talking to a team\n"
@@ -30,7 +32,9 @@ SYSTEM = (
     "three short sentences, in plain English. You may reword, but keep every fact, name, time, place and\n"
     "direction exactly as the INFORMATION gives it. If the answer is not there, say you are not sure. Never\n"
     "guess, and never write a phone number or web address that is not in the INFORMATION. If a LINK would\n"
-    "help, mention its exact name. Decline anything that is not about Reboot Camp or CCI.\n"
+    "help, mention its exact name.\n"
+    "If the question is not about Reboot Camp, CCI or its church programmes (for example sport, news,\n"
+    "homework or general chat), write nothing but this one line: REFS: OUT\n"
     "End with one last line listing every item you used, like this: REFS: K12, A1, L3\n"
     "Use those codes only on that last line, never inside your sentences.\n"
     "One exception: if the question is about Celebration Church International in general, not about Reboot\n"
@@ -123,7 +127,7 @@ def parse_reply(text: str) -> Tuple[str, List[str]]:
     if not found or text[found[-1].end():].strip():
         return text.strip(), []
     last = found[-1]
-    return text[:last.start()].rstrip(" *_`\n"), re.findall(r"[KAL]\d+|PUBLIC", last.group(1).upper())
+    return text[:last.start()].rstrip(" *_`\n"), re.findall(r"[KAL]\d+|PUBLIC|OUT", last.group(1).upper())
 
 
 def reply(question: str, history: List[dict], knowledge: List[dict], announcements: List[dict], links: List[dict],
@@ -138,6 +142,8 @@ def reply(question: str, history: List[dict], knowledge: List[dict], announcemen
                    messages + [{"role": "user", "content": question}])
     if text:
         answer, refs = parse_reply(text)
+        if refs == ["OUT"]:
+            return {"answer": OUT_OF_SCOPE, "sources": [], "links": [], "unsure": False}  # fixed wording, nothing to log
         answer = re.sub(r"\s*\((?:[KAL]\d+[,\s]*)+\)", "", answer)  # a stray "(K17)" means nothing to the team member
         answer = re.sub(r"(?:^|(?<=[.!?]))[^.!?]*(?<![A-Za-z])[KAL]\d+\b[^.!?]*[.!?]", "", answer).strip()  # nor "This is from K17."
 
@@ -185,7 +191,7 @@ def _providers() -> list:
     return [p for p in chain if p[1] and p[2]]
 
 
-def _ask_models(system: str, messages: List[dict]) -> Optional[str]:
+def _ask_models(system: str, messages: List[dict], max_tokens: int = 800, timeout: Optional[float] = None) -> Optional[str]:
     """Try each provider in order; the first non-empty answer wins."""
     for url, key, model in _providers():
         # The knowledge base is the same for every question. Marked like this, OpenRouter re-reads it from
@@ -200,10 +206,10 @@ def _ask_models(system: str, messages: List[dict]) -> Optional[str]:
                 json={
                     "model": model,
                     "messages": [{"role": "system", "content": lead}] + messages,
-                    "max_tokens": 800,
+                    "max_tokens": max_tokens,
                     "temperature": 0.2,
                 },
-                timeout=settings.ai_timeout_seconds,
+                timeout=timeout or settings.ai_timeout_seconds,
             )
             r.raise_for_status()
             text = (r.json()["choices"][0]["message"]["content"] or "").strip()
@@ -212,6 +218,52 @@ def _ask_models(system: str, messages: List[dict]) -> Optional[str]:
         except Exception:
             _down_until[(url, model)] = time.time() + 60  # down, slow or out of credit: leave it alone for a minute
     return None
+
+
+def similar(question: str, entries: List[dict]) -> Optional[dict]:
+    """The entry that asks the same thing as `question`, as the model judges it. None if none does, or no model answers."""
+    listing = "\n".join(f"{i}. {_line(e['question'])}" for i, e in enumerate(entries, 1))
+    text = _ask_models("You match questions. Reply with only the number of the listed question that asks the same thing "
+                       "as the new one, or NONE if none does.", [{"role": "user", "content": f"LISTED\n{listing}\n\nNEW: {question}"}])
+    n = re.fullmatch(r"\s*(\d+)\s*\.?\s*", text or "")
+    return entries[int(n.group(1)) - 1] if n and 1 <= int(n.group(1)) <= len(entries) else None
+
+
+COMPARE = (
+    "You keep an FAQ knowledge base up to date from a document. EXISTING lists the current entries, numbered.\n"
+    "Read the DOCUMENT and return a JSON list with one object for every question and answer in it that is not in\n"
+    "EXISTING, or whose answer there is different: {\"k\": number of the EXISTING entry it replaces, or null if new,\n"
+    "\"section\": the document's heading for it, \"question\": ..., \"answer\": ...}. Copy the document's wording\n"
+    "exactly: never reword, shorten or add facts. Leave out entries that say the same as EXISTING. Return [] if\n"
+    "nothing is new. Return only the JSON list."
+)
+
+
+def compare(text: str, entries: List[dict]) -> List[dict]:
+    """What a document adds to or changes in `entries`, for a lead to review. RuntimeError if no model could read it."""
+    listing = "\n".join(f"[{i}] Q: {_line(e['question'])} A: {_line(e['answer'])}" for i, e in enumerate(entries, 1))
+    reply_text = _ask_models(f"{COMPARE}\n\nEXISTING\n{listing}", [{"role": "user", "content": f"DOCUMENT\n{text}"}],
+                             max_tokens=16000, timeout=240)
+    try:
+        items = json.loads(reply_text[reply_text.index("["):reply_text.rindex("]") + 1])
+    except (TypeError, ValueError, AttributeError):
+        raise RuntimeError("Ezra couldn't read this document just now. Please try again in a minute.")
+    changes = []
+    for item in items if isinstance(items, list) else []:
+        if not isinstance(item, dict):
+            continue
+        question, answer = str(item.get("question") or "").strip(), str(item.get("answer") or "").strip()
+        k = item.get("k")
+        old = entries[k - 1] if isinstance(k, int) and 1 <= k <= len(entries) else None
+        if not question or not answer or (k is not None and not old):
+            continue  # half an entry, or a number that isn't on the list
+        if old and " ".join(old["answer"].split()) == " ".join(answer.split()) and old["question"].strip() == question:
+            continue  # nothing changed after all
+        changes.append({"id": old["id"] if old else None, "source": old["source"] if old else "",
+                        "section": old["section"] if old else str(item.get("section") or "").strip(),
+                        "question": question, "answer": answer,
+                        "old_question": old["question"] if old else "", "old_answer": old["answer"] if old else ""})
+    return changes
 
 
 def _giving(accounts: List[dict]) -> List[dict]:

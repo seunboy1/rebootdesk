@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import Head from 'next/head'
 import { fetchLinks, fetchAnnouncements, fetchGiving, logQuestion, fetchMyQuestions, fetchLost, logLostItem, addLostPhoto, collectLostItem, lostPhotoUrl } from '../lib/api'
-import { DESKS, FOLLOW_UPS, CONTACT_TAKEN, SESSIONS, LOST_FORM_URL, LOST_SHEET_URL } from '../lib/constants'
-import { copyText, ensureProtocol, lagosTime, shrinkPhoto } from '../lib/utils'
+import { DESKS, SESSIONS, LOST_FORM_URL, LOST_SHEET_URL } from '../lib/constants'
+import { copyText, ensureProtocol, keep, kept, lagosTime, shrinkPhoto } from '../lib/utils'
 import Gate from '../components/Gate'
 import Ezra from '../components/Ezra'
 import QrModal from '../components/QrModal'
@@ -39,7 +39,7 @@ const Logo = () => (
 
 const VIEWS = [['links', 'link', 'Links'], ['announcements', 'news', 'Announcements'], ['questions', 'question', 'Questions'], ['lost', 'box', 'Lost & Found'], ['giving', 'giving', 'Giving']]
 const EMPTY_ITEM = { name: '', session: SESSIONS[0], description: '', photo: '' }
-const EMPTY_QUESTION = { desk: DESKS[0], attendee_name: '', question: '', follow_up: FOLLOW_UPS[0], contact_type: 'phone', attendee_contact: '' }
+const EMPTY_QUESTION = { desk: DESKS[0], attendee_name: '', question: '', contact_type: 'phone', attendee_contact: '' }
 
 function Directory({ signOut }) {
   const [view, setView] = useState('links')
@@ -48,6 +48,7 @@ function Directory({ signOut }) {
   const [accounts, setAccounts] = useState(null) // null until loaded
   const [loadError, setLoadError] = useState('')
   const [loaded, setLoaded] = useState(false)
+  const [savedAt, setSavedAt] = useState('') // set while showing the copy kept on the phone, because the network failed
   const [q, setQ] = useState('')
   const [cat, setCat] = useState('all')
   const [listMode, setListMode] = useState(false)
@@ -78,19 +79,27 @@ function Directory({ signOut }) {
     // a copied "Log a question" link opens straight on that tab
     const tab = window.location.hash.slice(1)
     if (VIEWS.some(v => v[0] === tab)) setView(tab)
+    // show the copy kept on the phone at once, then the fresh one when it arrives
+    const old = { links: kept('links'), announcements: kept('announcements'), giving: kept('giving'), lost: kept('lost'), mine: kept('mine') }
+    if (old.links) { setLinks(old.links.rows); setLoaded(true) }
+    if (old.announcements) setAnnouncements(old.announcements.rows)
+    if (old.giving) setAccounts(old.giving.rows)
+    if (old.lost) { setItems(old.lost.rows); setItemsLoaded(true) }
+    if (old.mine) setMine(old.mine.rows)
     Promise.all([fetchLinks(), fetchAnnouncements()])
-      .then(([l, a]) => { setLinks(l); setAnnouncements(a); setLoaded(true) })
-      .catch(() => setLoadError("We couldn't load the links. Check your connection and reload the page."))
-    fetchGiving().then(setAccounts).catch(() => setAccounts([]))
+      .then(([l, a]) => { setLinks(keep('links', l)); setAnnouncements(keep('announcements', a)); setLoaded(true); setSavedAt('') })
+      .catch(() => old.links ? setSavedAt(old.links.at) : setLoadError("We couldn't load the links. Check your connection and reload the page."))
+    fetchGiving().then(g => setAccounts(keep('giving', g))).catch(() => setAccounts(a => a || []))
   }, [])
 
-  const loadItems = () => fetchLost().then(rows => { setItems(rows); setItemsLoaded(true) }).catch(() => {})
+  const offline = () => setSavedAt(at => at || (kept('links') || {}).at || '')
+  const loadItems = () => fetchLost().then(rows => { setItems(keep('lost', rows)); setItemsLoaded(true) }).catch(offline)
 
   // new announcements, answers and found items arrive by themselves: on opening a tab, and every minute while the page is open
   function refresh() {
-    fetchAnnouncements().then(setAnnouncements).catch(() => {})
+    fetchAnnouncements().then(a => { setAnnouncements(keep('announcements', a)); setSavedAt('') }).catch(offline)
     const who = localStorage.getItem('rd_name') || ''
-    if (who.trim().length >= 2) fetchMyQuestions(who).then(setMine).catch(() => {})
+    if (who.trim().length >= 2) fetchMyQuestions(who).then(m => setMine(keep('mine', m))).catch(() => {})
     loadItems()
   }
   useEffect(() => {
@@ -152,7 +161,7 @@ function Directory({ signOut }) {
     }
     setSaving(false)
     // the question is saved; if the list can't refresh right now it catches up within a minute
-    fetchMyQuestions(name).then(setMine).catch(() => {})
+    fetchMyQuestions(name).then(m => setMine(keep('mine', m))).catch(() => {})
   }
 
   function logFromEzra(question) {
@@ -230,6 +239,7 @@ function Directory({ signOut }) {
             ))}
           </nav>
         </header>
+        {savedAt && <p className={s.offline} role="status">No connection. Showing what was saved on this phone {lagosTime(savedAt)}. It updates by itself when the signal is back.</p>}
 
         {view === 'links' && (
           <>
@@ -311,29 +321,23 @@ function Directory({ signOut }) {
           <>
             <form className={s.formCard} onSubmit={submitQuestion}>
               <div className={s.formTop}><small>Info desk form</small><h2>Log a question</h2>
-                <p>Use this when Ezra and the FAQ don't have the answer. The online desk answers it, and Ezra knows it from then on.</p></div>
+                <p>Use this when Ezra and the FAQ don't have the answer. The online desk answers it and contacts the attendee, and Ezra knows it from then on.</p></div>
               <label className={s.lab}>Attendee's name<input className={s.field} minLength={2} maxLength={80} required value={form.attendee_name} onChange={e => setForm({ ...form, attendee_name: e.target.value })} /></label>
               <label className={s.lab}>Your desk
                 <select className={s.field} value={form.desk} onChange={e => setForm({ ...form, desk: e.target.value })}>{DESKS.map(d => <option key={d}>{d}</option>)}</select></label>
               <label className={s.lab}>The attendee's question
                 <textarea className={s.field} minLength={3} maxLength={1000} required placeholder="Write it the way they asked it" value={form.question} onChange={e => setForm({ ...form, question: e.target.value })} /></label>
-              <fieldset className={s.lab}><legend>How will the attendee get the answer?</legend>
-                {FOLLOW_UPS.map(f => (
-                  <label key={f} className={s.opt}><input type="radio" name="follow_up" checked={form.follow_up === f} onChange={() => setForm({ ...form, follow_up: f })} />{f}</label>
-                ))}</fieldset>
-              {/* a way to reach them is asked for only when the member says they took one */}
-              {form.follow_up === CONTACT_TAKEN && (
-                <div className={s.contactRow}>
-                  <label className={s.lab}>Reach them by
-                    <select className={s.field} value={form.contact_type} onChange={e => setForm({ ...form, contact_type: e.target.value, attendee_contact: '' })}>
-                      <option value="phone">Phone number</option>
-                      <option value="email">Email</option>
-                    </select></label>
-                  {form.contact_type === 'email'
-                    ? <label className={s.lab}>Attendee's email<input className={s.field} type="email" required maxLength={120} placeholder="name@example.com" value={form.attendee_contact} onChange={e => setForm({ ...form, attendee_contact: e.target.value })} /></label>
-                    : <label className={s.lab}>Attendee's phone number<input className={s.field} type="tel" inputMode="tel" required minLength={7} maxLength={40} pattern="[0-9 ()+\-]{7,}" title="A phone number, for example 08031234567" placeholder="0803 123 4567" value={form.attendee_contact} onChange={e => setForm({ ...form, attendee_contact: e.target.value })} /></label>}
-                </div>
-              )}
+              {/* the online desk sends the answer straight to the attendee */}
+              <div className={s.contactRow}>
+                <label className={s.lab}>Reach them by
+                  <select className={s.field} value={form.contact_type} onChange={e => setForm({ ...form, contact_type: e.target.value, attendee_contact: '' })}>
+                    <option value="phone">Phone number</option>
+                    <option value="email">Email</option>
+                  </select></label>
+                {form.contact_type === 'email'
+                  ? <label className={s.lab}>Attendee's email<input className={s.field} type="email" required maxLength={120} placeholder="name@example.com" value={form.attendee_contact} onChange={e => setForm({ ...form, attendee_contact: e.target.value })} /></label>
+                  : <label className={s.lab}>Attendee's phone number<input className={s.field} type="tel" inputMode="tel" required minLength={7} maxLength={40} pattern="[0-9 ()+\-]{7,}" title="A phone number, for example 08031234567" placeholder="0803 123 4567" value={form.attendee_contact} onChange={e => setForm({ ...form, attendee_contact: e.target.value })} /></label>}
+              </div>
               <label className={s.lab}>Your name (so your questions show under "My questions")<input className={s.field} autoComplete="name" minLength={2} maxLength={80} required value={name} onChange={e => setName(e.target.value)} /></label>
               {formError && <p className={s.error} role="alert">{formError}</p>}
               <button className={`${s.btn} ${s.btnRed}`} disabled={saving}>{saving ? 'Sending…' : 'Submit question'}</button>

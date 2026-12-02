@@ -28,6 +28,7 @@
 .nav .navOn { background: var(--red); color: #fff; }
 
 /* Giving */
+.offline { margin-top: 12px; padding: 10px 14px; border-radius: 12px; background: rgba(227, 174, 82, .14); color: #E3AE52; font-size: 13px; }
 .lead { color: var(--soft); font-size: 14px; margin: -4px 0 14px; }
 .acctNo { font-size: 26px; font-weight: 700; letter-spacing: .06em; font-variant-numeric: tabular-nums; margin: 6px 0 2px; }
 

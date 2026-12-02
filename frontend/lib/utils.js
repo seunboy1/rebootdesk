@@ -24,6 +24,17 @@ export function splitLinks(text) {
   return parts
 }
 
+/** Keep the last good copy of a list on the phone, for a weak signal. Gives the list back. */
+export function keep(key, rows) {
+  try { localStorage.setItem(`rd_keep_${key}`, JSON.stringify({ at: new Date().toISOString(), rows })) } catch {}
+  return rows
+}
+
+/** The copy keep() saved: { at, rows }, or null. */
+export function kept(key) {
+  try { return JSON.parse(localStorage.getItem(`rd_keep_${key}`)) } catch { return null }
+}
+
 /** Copy text to the clipboard. Resolves when done; rejects where the browser refuses. */
 export function copyText(text) {
   return navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject(new Error('no clipboard'))

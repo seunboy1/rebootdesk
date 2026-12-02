@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Head from 'next/head'
-import { adminList, adminCreate, adminUpdate, adminDelete, adminQuestions, adminAnswer, adminTeach } from '../lib/api'
+import { adminList, adminCreate, adminUpdate, adminDelete, adminQuestions, adminAnswer, adminTeach, adminUndoTeach, adminImport } from '../lib/api'
 import { lagosTime } from '../lib/utils'
 import { CONTACT_TAKEN } from '../lib/constants'
 import Gate from '../components/Gate'
@@ -58,6 +58,35 @@ const RESOURCES = {
   },
 }
 
+// two soft notes made by the browser, so there is no sound file to load. Browsers allow it once the page has been clicked.
+function chime() {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)()
+    ;[660, 880].forEach((freq, i) => {
+      const at = ctx.currentTime + i * 0.18
+      const osc = ctx.createOscillator()
+      const gain = ctx.createGain()
+      osc.frequency.value = freq
+      gain.gain.setValueAtTime(0.0001, at)
+      gain.gain.exponentialRampToValueAtTime(0.3, at + 0.02)
+      gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.5)
+      osc.connect(gain).connect(ctx.destination)
+      osc.start(at)
+      osc.stop(at + 0.55)
+    })
+    setTimeout(() => ctx.close(), 1500)
+  } catch {}
+}
+
+// what teaching did to Ezra's knowledge, shown under an answered question
+function taughtNote(q) {
+  if (q.taught_action === 'added') return 'Ezra learned this as a new entry.'
+  if (q.taught_action === 'updated') return `Ezra's existing answer was updated. It said before: "${q.taught_before}"`
+  if (q.taught_action === 'added_beside_faq') return `Ezra learned this as a new entry. The FAQ also answers "${q.taught_before}": check the two agree.`
+  if (q.taught_action === 'undone') return "Undone: Ezra's knowledge is back as it was."
+  return ''
+}
+
 function Dashboard({ signOut }) {
   const [section, setSection] = useState('questions')
   const [data, setData] = useState({ knowledge: [], links: [], announcements: [], giving: [] })
@@ -69,9 +98,24 @@ function Dashboard({ signOut }) {
   const [error, setError] = useState('')
   const [toast, setToast] = useState('')
   const [loadError, setLoadError] = useState(false)
+  const [fresh, setFresh] = useState(new Set()) // questions that came in while this page was open; NEW until answered
+  const [muted, setMuted] = useState(false)
+  const known = useRef(null) // open questions already seen, so only a new one chimes
+
+  useEffect(() => { setMuted(localStorage.getItem('rd_mute') === '1') }, [])
 
   // a failed load must never look like an empty list: a lead would think there are no open questions
-  const loadQuestions = () => adminQuestions().then(q => { setQuestions(q); setLoadError(false) }).catch(() => setLoadError(true))
+  const loadQuestions = () => adminQuestions().then(q => {
+    const open = q.filter(x => x.status === 'open').map(x => x.id)
+    const arrived = known.current ? open.filter(id => !known.current.has(id)) : []
+    if (arrived.length) {
+      setFresh(f => new Set([...f, ...arrived]))
+      if (localStorage.getItem('rd_mute') !== '1') chime()
+    }
+    known.current = new Set([...(known.current || []), ...open])
+    setQuestions(q)
+    setLoadError(false)
+  }).catch(() => setLoadError(true))
   const load = resource => adminList(resource).then(rows => { setData(d => ({ ...d, [resource]: rows })); setLoadError(false) }).catch(() => setLoadError(true))
 
   useEffect(() => {
@@ -79,11 +123,22 @@ function Dashboard({ signOut }) {
     Object.keys(RESOURCES).forEach(load)
   }, [])
 
-  // new questions show up without a refresh while a lead is watching the list
+  // new questions arrive by themselves whichever section is open, so the online desk hears them
   useEffect(() => {
-    const timer = setInterval(section === 'questions' ? loadQuestions : () => load(section), 30000)
+    const timer = setInterval(loadQuestions, 15000)
+    return () => clearInterval(timer)
+  }, [])
+  useEffect(() => {
+    if (section === 'questions') return
+    const timer = setInterval(() => load(section), 30000)
     return () => clearInterval(timer)
   }, [section])
+
+  function toggleSound() {
+    localStorage.setItem('rd_mute', muted ? '0' : '1')
+    if (muted) chime() // so the lead hears what it sounds like
+    setMuted(!muted)
+  }
 
   function say(text) {
     setToast(text)
@@ -136,6 +191,55 @@ function Dashboard({ signOut }) {
     loadQuestions()
   }
 
+  async function undoTeach(question) {
+    try {
+      await adminUndoTeach(question.id)
+      say("Undone. Ezra's knowledge is back as it was.")
+      load('knowledge')
+    } catch (err) {
+      say(err.message)
+    }
+    loadQuestions()
+  }
+
+  // a file goes up as text; the backend reads it and lists what it would change
+  function pickDocument(e) {
+    const file = e.target.files[0]
+    if (!file) return
+    if (file.size > 10 * 1024 * 1024) return setError('This file is over 10 MB. Split it, or share it as a Google Doc link.')
+    const reader = new FileReader()
+    reader.onload = () => { setError(''); setModal(m => ({ ...m, url: '', file: { name: file.name, data: reader.result.split(',')[1] } })) }
+    reader.readAsDataURL(file)
+  }
+
+  async function readDocument(e) {
+    e.preventDefault()
+    setSaving(true)
+    setError('')
+    try {
+      const { changes } = await adminImport(modal.file ? { filename: modal.file.name, data: modal.file.data } : { url: modal.url })
+      const source = modal.file ? modal.file.name.replace(/\.[^.]+$/, '').slice(0, 60) : 'Document'
+      setModal(m => ({ ...m, changes, picked: changes.map(() => true), source }))
+    } catch (err) {
+      setError(err.name === 'TimeoutError' ? 'That took too long. Try a shorter document, or try again.' : err.message)
+    }
+    setSaving(false)
+  }
+
+  function applyImport() {
+    const chosen = modal.changes.filter((c, i) => modal.picked[i])
+    run(async () => {
+      try {
+        for (const c of chosen) {
+          const entry = { question: c.question, answer: c.answer, section: c.section.slice(0, 100) }
+          await (c.id ? adminUpdate('knowledge', c.id, { ...entry, source: c.source }) : adminCreate('knowledge', { ...entry, source: modal.source }))
+        }
+      } finally {
+        load('knowledge') // also after a failure part-way, so the list shows what went in
+      }
+    }, `Ezra updated: ${chosen.length} ${chosen.length === 1 ? 'entry' : 'entries'}.`)
+  }
+
   function saveForm(e) {
     e.preventDefault()
     const { resource, row, values } = modal
@@ -162,7 +266,7 @@ function Dashboard({ signOut }) {
 
   return (
     <div className={s.dashPage}>
-      <Head><title>RebootDesk Admin</title></Head>
+      <Head><title>{openCount ? `(${openCount}) Questions waiting · RebootDesk Admin` : 'RebootDesk Admin'}</title></Head>
       <aside className={s.side}>
         <div className={s.brand}>Reboot<span>Desk</span><small>Admin · leads and online desk</small></div>
         <nav className={s.nav}>
@@ -174,6 +278,7 @@ function Dashboard({ signOut }) {
           ))}
         </nav>
         <div className={s.sideFoot}>
+          <button className={s.footLink} onClick={toggleSound} aria-pressed={!muted}><i>{muted ? '🔕' : '🔔'}</i><span>{muted ? 'Sound off for new questions' : 'Sound on for new questions'}</span></button>
           <a className={s.footLink} href="/"><i>🏠</i><span>View Info Desk</span></a>
           <button className={`${s.footLink} ${s.logout}`} onClick={signOut}><i>🚪</i><span>Sign Out</span></button>
         </div>
@@ -198,11 +303,15 @@ function Dashboard({ signOut }) {
                 {shownQuestions.map(q => (
                   <div key={q.id} className={`${s.row} ${s.cQ}`}>
                     <div>
+                      {fresh.has(q.id) && q.status === 'open' && <span className={s.newTag}>NEW</span>}
                       <span className={s.name}>{q.question}</span>
                       <span className={s.desc}>{lagosTime(q.created_at)}</span>
                       {q.status === 'answered' && <span className={s.answerText}>{q.answer}<span className={s.desc}>{q.answered_by} · {lagosTime(q.answered_at)}</span></span>}
                       {q.teach_status === 'pending' && <span className={s.teachNote}>Ezra is still learning this answer. <button onClick={() => teachAgain(q)}>Try now</button></span>}
                       {q.teach_status === 'failed' && <span className={`${s.teachNote} ${s.teachFailed}`}>Ezra could not learn this answer. <button onClick={() => teachAgain(q)}>Try again</button></span>}
+                      {taughtNote(q) && (
+                        <span className={s.taughtNote}>{taughtNote(q)} {q.taught_action !== 'undone' && <button onClick={() => undoTeach(q)}>Undo</button>}</span>
+                      )}
                     </div>
                     <div data-l="Logged by"><span className={s.text}>{q.logged_by} · {q.desk}</span></div>
                     <div data-l="Attendee">
@@ -230,7 +339,10 @@ function Dashboard({ signOut }) {
                 {section === 'knowledge'
                   ? <input className={s.field} style={{ maxWidth: 340 }} type="search" placeholder="Search entries…" aria-label="Search entries" value={search} onChange={e => setSearch(e.target.value)} />
                   : <span />}
-                <button className={s.addBtn} onClick={() => open({ type: 'form', resource: section, row: null, values: res.empty })}>+ Add {res.one}</button>
+                <div className={s.barActs}>
+                  {section === 'knowledge' && <button className={s.ghostBtn} onClick={() => open({ type: 'import', url: '', file: null, changes: null })}>Update from a document</button>}
+                  <button className={s.addBtn} onClick={() => open({ type: 'form', resource: section, row: null, values: res.empty })}>+ Add {res.one}</button>
+                </div>
               </div>
               <div className={s.table}>
                 <div className={`${s.row} ${s.head} ${res.cols}`}>{res.head.map(h => <span key={h}>{h}</span>)}</div>
@@ -286,6 +398,63 @@ function Dashboard({ signOut }) {
             {error && <p className={s.formError} role="alert">{error}</p>}
             <div className={s.formActs}><button type="button" className={s.cancel} onClick={() => setModal(null)}>Cancel</button><button className={s.save} disabled={saving}>{saving ? 'Saving…' : 'Save'}</button></div>
           </form>
+        </div>
+      )}
+
+      {modal?.type === 'import' && (
+        <div className={s.overlay}>
+          <div className={`${s.modal} ${s.wide}`} role="dialog" aria-label="Update Ezra from a document">
+            <h2>Update Ezra from a document</h2>
+            {!modal.changes ? (
+              <form className={s.stack} onSubmit={readDocument}>
+                <p className={s.text}>Paste a link to a Google Doc, Google Sheet or web page, or choose a PDF or Word file. Ezra reads it and shows what is new or changed. Nothing changes until you apply it.</p>
+                <label className={s.lab}>Link
+                  <input className={s.field} type="url" placeholder="https://docs.google.com/document/d/…" value={modal.url} onChange={e => setModal({ ...modal, url: e.target.value, file: null })} /></label>
+                <label className={s.lab}>Or a file (PDF, Word or text)
+                  <input className={s.field} type="file" accept=".pdf,.docx,.txt,.csv,.md" onChange={pickDocument} /></label>
+                {modal.file && <p className={s.desc}>Chosen: {modal.file.name}</p>}
+                {error && <p className={s.formError} role="alert">{error}</p>}
+                <div className={s.formActs}>
+                  <button type="button" className={s.cancel} onClick={() => setModal(null)}>Cancel</button>
+                  <button className={s.save} disabled={saving || (!modal.url && !modal.file)}>{saving ? 'Reading… this can take a minute' : 'Read it'}</button>
+                </div>
+              </form>
+            ) : (
+              <>
+                {modal.changes.length === 0
+                  ? <p className={s.text}>Nothing new: Ezra already knows everything in this document.</p>
+                  : <>
+                    <p className={s.text}>{modal.changes.filter(c => !c.id).length} new, {modal.changes.filter(c => c.id).length} changed. Untick anything that shouldn't go in.</p>
+                    {modal.changes.some(c => !c.id) && (
+                      <label className={s.lab}>Source name for the new entries
+                        <input className={s.field} required maxLength={60} value={modal.source} onChange={e => setModal({ ...modal, source: e.target.value })} /></label>
+                    )}
+                    <div className={s.changes}>
+                      {modal.changes.map((c, i) => (
+                        <label key={i} className={s.change}>
+                          <input type="checkbox" checked={modal.picked[i]} onChange={e => setModal({ ...modal, picked: modal.picked.map((p, n) => n === i ? e.target.checked : p) })} />
+                          <div>
+                            <span className={`${s.status} ${c.id ? s.sOpen : s.sOk}`}>{c.id ? 'Changed' : 'New'}</span>
+                            <b>{c.question}</b>
+                            {c.id && <del>{c.old_answer}</del>}
+                            <span>{c.answer}</span>
+                          </div>
+                        </label>
+                      ))}
+                    </div>
+                  </>}
+                {error && <p className={s.formError} role="alert">{error}</p>}
+                <div className={s.formActs}>
+                  <button type="button" className={s.cancel} onClick={() => setModal(null)}>{modal.changes.length ? 'Cancel' : 'Close'}</button>
+                  {modal.changes.length > 0 && (
+                    <button className={s.save} disabled={saving || !modal.picked.some(Boolean) || (modal.changes.some((c, i) => !c.id && modal.picked[i]) && !modal.source.trim())} onClick={applyImport}>
+                      {saving ? 'Applying…' : `Apply ${modal.picked.filter(Boolean).length}`}
+                    </button>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
         </div>
       )}
 

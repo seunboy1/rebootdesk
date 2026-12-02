@@ -20,7 +20,9 @@ TABLES = {
     "knowledge": ["source", "section", "question", "answer"],
     "giving": ["bank", "account_name", "account_number", "note", "active"],
     "questions": ["question", "logged_by", "desk", "attendee_name", "follow_up", "contact_type", "attendee_contact",
-                  "status", "answer", "answered_by", "answered_at", "teach_status"],
+                  "status", "answer", "answered_by", "answered_at", "teach_status",
+                  # what teaching did to Ezra's knowledge, so it can be undone: added / updated / added_beside_faq / undone
+                  "taught_id", "taught_action", "taught_before"],
     # photo is the picture itself, as text; has_photo lets the list say there is one without carrying it
     "lost_items": ["name", "description", "session", "received_by", "photo", "has_photo", "status",
                    "collected_by", "collector_phone", "proof", "released_by", "collected_at"],

@@ -57,3 +57,8 @@ export const adminDelete = (resource, id) => request(`/admin/${resource}/${id}`,
 export const adminQuestions = (status) => request(`/admin/questions${status ? `?status=${status}` : ''}`)
 export const adminAnswer = (id, data) => send('PUT', `/admin/questions/${id}/answer`, data)
 export const adminTeach = (id) => request(`/admin/questions/${id}/teach`, { method: 'POST' })
+export const adminUndoTeach = (id) => request(`/admin/questions/${id}/undo-teach`, { method: 'POST' })
+// reading a long document takes a while, so this one waits up to 5 minutes
+export const adminImport = (data) => request('/admin/knowledge/import', {
+  method: 'POST', body: JSON.stringify(data), signal: AbortSignal.timeout ? AbortSignal.timeout(300000) : undefined,
+})
