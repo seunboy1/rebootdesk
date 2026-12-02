@@ -311,7 +311,7 @@ function Dashboard({ signOut }) {
                       {q.teach_status === 'pending' && <span className={s.teachNote}>Ezra is still learning this answer. <button onClick={() => teachAgain(q)}>Try now</button></span>}
                       {q.teach_status === 'failed' && <span className={`${s.teachNote} ${s.teachFailed}`}>Ezra could not learn this answer. <button onClick={() => teachAgain(q)}>Try again</button></span>}
                       {taughtNote(q) && (
-                        <span className={s.taughtNote}>{taughtNote(q)} {q.taught_action !== 'undone' && <button onClick={() => undoTeach(q)}>Undo</button>}</span>
+                        <span className={s.taughtNote}>{taughtNote(q)} {q.taught_action === 'undone' ? <button onClick={() => teachAgain(q)}>Redo</button> : <button onClick={() => undoTeach(q)}>Undo</button>}</span>
                       )}
                     </div>
                     <div data-l="Logged by"><span className={s.text}>{q.logged_by}</span><span className={s.desc}>{q.desk}</span></div>

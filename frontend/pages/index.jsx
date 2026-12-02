@@ -59,6 +59,9 @@ function Directory({ signOut }) {
   const [name, setName] = useState('')
   const [form, setForm] = useState(EMPTY_QUESTION)
   const [mine, setMine] = useState([])
+  const [qPane, setQPane] = useState('log') // the Questions tab shows the form or the member's own questions
+  const [justLogged, setJustLogged] = useState(false)
+  const [finding, setFinding] = useState(false)
   const [cleared, setCleared] = useState([]) // answered questions this member has finished with, hidden on this phone only
   const [saving, setSaving] = useState(false)
   const [formError, setFormError] = useState('')
@@ -148,6 +151,7 @@ function Directory({ signOut }) {
   }
 
   const shown = mine.filter(m => !cleared.includes(m.id))
+  const answeredCount = shown.filter(m => m.status === 'answered').length
   function clearQuestion(id) {
     // keep only ids still on the list, so the saved list never grows past the member's own questions
     const next = [...cleared, id].filter(c => mine.some(m => m.id === c))
@@ -155,11 +159,16 @@ function Directory({ signOut }) {
     try { localStorage.setItem('rd_cleared', JSON.stringify(next)) } catch { }
   }
 
-  // on a new phone, typing your name brings back the questions you logged elsewhere
-  function showMine() {
-    if (name.trim().length < 2) return
+  // questions are kept on the server under the name they were logged with, so any phone can bring them back
+  function showMine(e) {
+    e.preventDefault()
     localStorage.setItem('rd_name', name.trim())
-    fetchMyQuestions(name.trim()).then(m => setMine(keep('mine', m))).catch(() => {})
+    setFinding(true)
+    setFormError('')
+    fetchMyQuestions(name.trim())
+      .then(m => setMine(keep('mine', m)))
+      .catch(() => setFormError("We couldn't load your questions. Check your connection and try again."))
+      .finally(() => setFinding(false))
   }
 
   async function submitQuestion(e) {
@@ -170,6 +179,7 @@ function Directory({ signOut }) {
       await logQuestion({ ...form, logged_by: name })
       localStorage.setItem('rd_name', name.trim())
       setForm({ ...EMPTY_QUESTION, desk: form.desk })
+      setJustLogged(true)
       say('Logged. The online desk can see it now.')
     } catch (err) {
       setFormError(err.message)
@@ -183,6 +193,7 @@ function Directory({ signOut }) {
 
   function logFromEzra(question) {
     setForm(f => ({ ...f, question: question || '' }))
+    setQPane('log')
     setView('questions')
     window.scrollTo(0, 0)
   }
@@ -336,42 +347,63 @@ function Directory({ signOut }) {
 
         {view === 'questions' && (
           <>
-            <form className={s.formCard} onSubmit={submitQuestion}>
-              <div className={s.formTop}><small>Info desk form</small><h2>Log a question</h2>
-                <p>Use this when Ezra and the FAQ don't have the answer. The online desk answers it and contacts the attendee, and Ezra knows it from then on.</p></div>
-              <label className={s.lab}>Attendee's name<input className={s.field} minLength={2} maxLength={80} required value={form.attendee_name} onChange={e => setForm({ ...form, attendee_name: e.target.value })} /></label>
-              <label className={s.lab}>Your desk
-                <select className={s.field} value={form.desk} onChange={e => setForm({ ...form, desk: e.target.value })}>{DESKS.map(d => <option key={d}>{d}</option>)}</select></label>
-              <label className={s.lab}>The attendee's question
-                <textarea className={s.field} minLength={3} maxLength={1000} required placeholder="Write it the way they asked it" value={form.question} onChange={e => setForm({ ...form, question: e.target.value })} /></label>
-              {/* the online desk sends the answer straight to the attendee */}
-              <div className={s.contactRow}>
-                <label className={s.lab}>Reach them by
-                  <select className={s.field} value={form.contact_type} onChange={e => setForm({ ...form, contact_type: e.target.value, attendee_contact: '' })}>
-                    <option value="phone">Phone number</option>
-                    <option value="email">Email</option>
-                  </select></label>
-                {form.contact_type === 'email'
-                  ? <label className={s.lab}>Attendee's email<input className={s.field} type="email" required maxLength={120} placeholder="name@example.com" value={form.attendee_contact} onChange={e => setForm({ ...form, attendee_contact: e.target.value })} /></label>
-                  : <label className={s.lab}>Attendee's phone number<input className={s.field} type="tel" inputMode="tel" required minLength={7} maxLength={40} pattern="[0-9 ()+\-]{7,}" title="A phone number, for example 08031234567" placeholder="0803 123 4567" value={form.attendee_contact} onChange={e => setForm({ ...form, attendee_contact: e.target.value })} /></label>}
-              </div>
-              <label className={s.lab}>Your name (so your questions show under "My questions")<input className={s.field} autoComplete="name" minLength={2} maxLength={80} required value={name} onChange={e => setName(e.target.value)} onBlur={showMine} /></label>
-              {formError && <p className={s.error} role="alert">{formError}</p>}
-              <button className={`${s.btn} ${s.btnRed}`} disabled={saving}>{saving ? 'Sending…' : 'Submit question'}</button>
-            </form>
-
-            <div className={s.sec}><Icon name="question" />My questions</div>
-            {shown.length === 0 && <p className={s.empty}>Questions you log will show here with their answers.</p>}
-            <div className={s.cards}>
-              {shown.map(m => (
-                <div key={m.id} className={s.card}>
-                  <div className={s.hd}><h3>{m.question}</h3><span className={`${s.pill} ${m.status === 'answered' ? s.done : s.open}`}>{m.status === 'answered' ? 'Answered' : 'Open'}</span></div>
-                  {m.status === 'answered' && <div className={s.answer}>{m.answer}</div>}
-                  <div className={s.meta}>{m.desk} · logged {lagosTime(m.created_at)}{m.status === 'answered' && ` · answered by ${m.answered_by}`}</div>
-                  {m.status === 'answered' && <button className={s.clearBtn} onClick={() => clearQuestion(m.id)}>Clear</button>}
-                </div>
-              ))}
+            <div className={s.qSwitch} role="tablist">
+              <button role="tab" aria-selected={qPane === 'log'} className={qPane === 'log' ? s.on : ''} onClick={() => { setQPane('log'); setFormError('') }}>Log a question</button>
+              <button role="tab" aria-selected={qPane === 'mine'} className={qPane === 'mine' ? s.on : ''} onClick={() => { setQPane('mine'); setFormError(''); setJustLogged(false) }}>
+                My questions{answeredCount > 0 && <span className={s.count}>{answeredCount}</span>}</button>
             </div>
+
+            {qPane === 'log' && (
+              <form className={s.formCard} onSubmit={submitQuestion}>
+                <div className={s.formTop}><small>Info desk form</small><h2>Log a question</h2>
+                  <p>Use this when Ezra and the FAQ don't have the answer. The online desk answers it and contacts the attendee, and Ezra knows it from then on.</p></div>
+                <label className={s.lab}>Attendee's name<input className={s.field} minLength={2} maxLength={80} required value={form.attendee_name} onChange={e => setForm({ ...form, attendee_name: e.target.value })} /></label>
+                <label className={s.lab}>Your desk
+                  <select className={s.field} value={form.desk} onChange={e => setForm({ ...form, desk: e.target.value })}>{DESKS.map(d => <option key={d}>{d}</option>)}</select></label>
+                <label className={s.lab}>The attendee's question
+                  <textarea className={s.field} minLength={3} maxLength={1000} required placeholder="Write it the way they asked it" value={form.question} onChange={e => { setJustLogged(false); setForm({ ...form, question: e.target.value }) }} /></label>
+                {/* the online desk sends the answer straight to the attendee */}
+                <div className={s.contactRow}>
+                  <label className={s.lab}>Reach them by
+                    <select className={s.field} value={form.contact_type} onChange={e => setForm({ ...form, contact_type: e.target.value, attendee_contact: '' })}>
+                      <option value="phone">Phone number</option>
+                      <option value="email">Email</option>
+                    </select></label>
+                  {form.contact_type === 'email'
+                    ? <label className={s.lab}>Attendee's email<input className={s.field} type="email" required maxLength={120} placeholder="name@example.com" value={form.attendee_contact} onChange={e => setForm({ ...form, attendee_contact: e.target.value })} /></label>
+                    : <label className={s.lab}>Attendee's phone number<input className={s.field} type="tel" inputMode="tel" required minLength={7} maxLength={40} pattern="[0-9 ()+\-]{7,}" title="A phone number, for example 08031234567" placeholder="0803 123 4567" value={form.attendee_contact} onChange={e => setForm({ ...form, attendee_contact: e.target.value })} /></label>}
+                </div>
+                <label className={s.lab}>Your full name (to find this question later under "My questions")<input className={s.field} autoComplete="name" minLength={2} maxLength={80} required value={name} onChange={e => setName(e.target.value)} /></label>
+                {formError && <p className={s.error} role="alert">{formError}</p>}
+                <button className={`${s.btn} ${s.btnRed}`} disabled={saving}>{saving ? 'Sending…' : 'Submit question'}</button>
+                {justLogged && <p className={s.loggedNote}>Logged. <button type="button" onClick={() => setQPane('mine')}>See it in My questions</button></p>}
+              </form>
+            )}
+
+            {qPane === 'mine' && (
+              <>
+                <form className={s.formCard} onSubmit={showMine}>
+                  <label className={s.lab}>Your full name, as you typed it when logging
+                    <div className={s.findRow}>
+                      <input className={s.field} autoComplete="name" minLength={2} maxLength={80} required placeholder="e.g. David Okafor" value={name} onChange={e => setName(e.target.value)} />
+                      <button className={`${s.btn} ${s.btnRed}`} disabled={finding}>{finding ? 'Finding…' : 'Show'}</button>
+                    </div></label>
+                  {formError && <p className={s.error} role="alert">{formError}</p>}
+                </form>
+                {shown.length > 0 && <p className={s.tally}>{shown.filter(m => m.status === 'answered').length} answered · {shown.filter(m => m.status !== 'answered').length} waiting for the online desk</p>}
+                {shown.length === 0 && <p className={s.empty}>{mine.length ? 'You have cleared all your answered questions.' : "Enter your full name and tap Show to see the questions you logged and their answers."}</p>}
+                <div className={`${s.cards} ${s.mineCards}`}>
+                  {shown.map(m => (
+                    <div key={m.id} className={s.card}>
+                      <div className={s.hd}><h3>{m.question}</h3><span className={`${s.pill} ${m.status === 'answered' ? s.done : s.open}`}>{m.status === 'answered' ? 'Answered' : 'Open'}</span></div>
+                      {m.status === 'answered' && <div className={s.answer}>{m.answer}</div>}
+                      <div className={s.meta}>{m.desk} · logged {lagosTime(m.created_at)}{m.status === 'answered' && ` · answered by ${m.answered_by}`}</div>
+                      {m.status === 'answered' && <button className={s.clearBtn} onClick={() => clearQuestion(m.id)}>Clear</button>}
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
           </>
         )}
 

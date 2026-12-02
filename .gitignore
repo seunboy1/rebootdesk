@@ -27,3 +27,4 @@ __pycache__/
 # Screen recordings dropped in for review
 *.mp4
 *.mov
+Screenshot*.png

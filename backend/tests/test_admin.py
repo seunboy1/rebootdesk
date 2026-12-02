@@ -163,6 +163,11 @@ def test_an_answer_updates_a_matching_online_desk_entry_and_can_be_undone(client
     assert client.post(f"/admin/questions/{qid}/undo-teach", headers=admin).json() == {"ok": True}
     assert db.select("knowledge")[0]["answer"] == "At gate 2." and db.select("questions", id=qid)[0]["taught_action"] == "undone"
     assert client.post(f"/admin/questions/{qid}/undo-teach", headers=admin).status_code == 409
+    # Redo: a mistaken Undo is taught again the same way
+    assert client.post(f"/admin/questions/{qid}/teach", headers=admin).json() == {"ok": True, "taught": True}
+    assert [k["answer"] for k in db.select("knowledge")] == ["Beside the Central Information Desk."]
+    assert db.select("questions", id=qid)[0]["taught_action"] == "updated"
+    assert client.post(f"/admin/questions/{qid}/teach", headers=admin).status_code == 409  # already known
 
 
 def test_an_answer_never_overwrites_the_faq(client, team, admin, monkeypatch):

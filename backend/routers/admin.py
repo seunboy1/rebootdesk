@@ -155,11 +155,11 @@ def undo_teach(question_id: str):
 
 @router.post("/questions/{question_id}/teach")
 def teach_again(question_id: str):
-    """The lead's "Try again" for an answer Ezra has not learned yet."""
+    """The lead's "Try again" for an answer Ezra has not learned yet, and "Redo" after an Undo."""
     found = db.select("questions", id=question_id)
     if not found:
         raise HTTPException(status_code=404, detail="Not found")
-    if found[0]["teach_status"] not in ("pending", "failed"):
+    if found[0]["teach_status"] not in ("pending", "failed") and found[0]["taught_action"] != "undone":
         raise HTTPException(status_code=409, detail="Ezra already knows this answer.")
     if not _teach(found[0]):
         raise HTTPException(status_code=503, detail="We still couldn't save it. Please try again in a moment.")
