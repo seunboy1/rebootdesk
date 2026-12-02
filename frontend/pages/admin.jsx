@@ -477,7 +477,7 @@ function Dashboard({ signOut }) {
             <label className={s.lab}>Name of the person collecting it
               <input className={s.field} required minLength={2} maxLength={80} autoFocus value={modal.who} onChange={e => setModal({ ...modal, who: e.target.value })} /></label>
             <label className={s.lab}>Their phone number
-              <input className={s.field} type="tel" maxLength={40} value={modal.phone} onChange={e => setModal({ ...modal, phone: e.target.value })} /></label>
+              <input className={s.field} type="tel" maxLength={40} placeholder="0803 123 4567" value={modal.phone} onChange={e => setModal({ ...modal, phone: e.target.value })} /></label>
             <label className={s.lab}>How did they prove it is theirs?
               <input className={s.field} required minLength={2} maxLength={300} placeholder="Unlocked the phone, described the contents…" value={modal.proof} onChange={e => setModal({ ...modal, proof: e.target.value })} /></label>
             <div className={s.lab}>Photo of the handover

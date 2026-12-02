@@ -30,11 +30,14 @@ PUBLIC_SOURCE = {"label": "Public knowledge about CCI, not from the camp documen
 SYSTEM = (
     "You are Ezra, the helper for the Reboot Camp 2026 information desk team. You are talking to a team\n"
     "member who will pass your answer to an attendee. Answer only from the INFORMATION below, in at most\n"
-    "three short sentences, in plain English. You may reword, but keep every fact, name, time, place and\n"
-    "direction exactly as the INFORMATION gives it. If the answer is not there, say you are not sure. Never\n"
+    "three short sentences of plain English (no bold, headings or lists), or one short sentence for each thing\n"
+    "they ask if they ask several. You may reword, but keep every fact, name, time, place and direction\n"
+    "exactly as the INFORMATION gives it. If the answer is not there, say you are not sure. The team member\n"
+    "works at the information desk, so never tell them to ask the Information Desk: say what to do, or to ask\n"
+    "their Supervisor. Never\n"
     "guess, and never write a phone number or web address that is not in the INFORMATION. If a LINK would\n"
-    "help, mention its exact name: it is shown under your answer with its QR code, so never say you lack its\n"
-    "address. If the item you use gives a web address, copy it into your answer exactly.\n"
+    "help, mention its exact name. It appears under your answer as a card, so don't describe the card and\n"
+    "never say you lack its address. If the item you use gives a web address, copy it into your answer exactly.\n"
     "If the question is not about Reboot Camp, CCI or its church programmes (for example sport, news,\n"
     "homework or general chat), write nothing but this one line: REFS: OUT\n"
     "End with one last line listing every item you used, like this: REFS: K12, A1, L3\n"
@@ -105,13 +108,17 @@ def build_context(knowledge: List[dict], announcements: List[dict], links: List[
     return "\n".join(
         [f"[K{i}] ({_line(_label(k))}) Q: {_line(k['question'])} A: {_line(k['answer'])}" for i, k in enumerate(knowledge, 1)]
         + [f"[A{i}] ANNOUNCEMENT: {_line(a['title'])}: {_line(a['message'])}" for i, a in enumerate(announcements, 1)]
-        + [f"[L{i}] LINK: {_line(l['name'])}: {_line(l['description'])}" for i, l in enumerate(links, 1)]
+        + [f"[L{i}] LINK named \"{_line(l['name'])}\", for: {_line(l['description'])}" for i, l in enumerate(links, 1)]
     )
 
 
 _NUMBER = re.compile(r"\+?\d[\d\s().\-]{5,}\d")
 _ADDRESS = re.compile(
     r"(?:https?://|www\.)\S+|\b[\w\-]+(?:\.[\w\-]+)*\.(?:com|org|net|ng|co|io|app|ly|shop|uk|us|ca|me|info)\b(?:/\S*)?", re.I)
+
+
+_HEDGE = re.compile(r"\bnot (?:sure|certain)\b|\bI (?:don't|do not) have\b|\b(?:information|it|this|that|they) (?:doesn't|does not|don't|do not)"
+                    r" (?:say|list|give|mention|confirm|show|include|name|cover)\b", re.I)
 
 
 def _grounded(answer: str, allowed: str) -> bool:
@@ -149,7 +156,7 @@ def _dropped(answer: str, sources: List[dict], shown: List[dict]) -> List[dict]:
             words = re.split(r"\d+\.\s|[.:;]\s", before[:-1])[-1] if before.endswith("(") else ""
             words = " ".join(words.split()[-8:])
             words = re.sub(r"^(?:.*\busing|.*\bat|.*\bvia)\s+", "", words).removeprefix("the ").strip(" -")
-            cards.append({"id": url, "name": words or urlparse(url).hostname, "url": url})
+            cards.append({"id": url, "name": words or s["label"].split(" › ")[-1], "url": url})
     return cards
 
 
@@ -169,6 +176,7 @@ def reply(question: str, history: List[dict], knowledge: List[dict], announcemen
             return {"answer": OUT_OF_SCOPE, "sources": [], "links": [], "unsure": False}  # fixed wording, nothing to log
         answer = re.sub(r"\s*\((?:[KAL]\d+[,\s]*)+\)", "", answer)  # a stray "(K17)" means nothing to the team member
         answer = re.sub(r"(?:^|(?<=[.!?]))[^.!?]*(?<![A-Za-z])[KAL]\d+\b[^.!?]*[.!?]", "", answer).strip()  # nor "This is from K17."
+        answer = answer.replace("**", "")  # the chat shows plain text
 
         def cited(letter: str, items: List[dict]) -> List[dict]:
             # a ref to an item that doesn't exist is dropped
@@ -183,7 +191,8 @@ def reply(question: str, history: List[dict], knowledge: List[dict], announcemen
         cited_text = " ".join(f"{s['question']} {s['answer']}" for s in sources) + " " + " ".join(l["url"] for l in links)
         if sources and _grounded(answer, cited_text):
             shown = [{"id": l["id"], "name": l["name"], "url": l["url"]} for l in cited("L", links)[:3]]
-            return {"answer": answer, "sources": sources, "unsure": False, "links": shown + _dropped(answer, sources, shown)}
+            # "...I'm not sure about the wifi": the team member gets the Log this question button too
+            return {"answer": answer, "sources": sources, "unsure": bool(_HEDGE.search(answer)), "links": shown + _dropped(answer, sources, shown)}
         if not sources and "PUBLIC" in refs and _grounded(answer, ""):
             return {"answer": answer, "sources": [PUBLIC_SOURCE], "links": [], "unsure": False}
         return not_sure  # an answer with no source is not trusted
@@ -214,7 +223,8 @@ def _providers() -> list:
     return [p for p in chain if p[1] and p[2]]
 
 
-def _ask_models(system: str, messages: List[dict], max_tokens: int = 800, timeout: Optional[float] = None) -> Optional[str]:
+# the model thinks before it writes, and that counts towards max_tokens: a hard question used about 900 of 800 and was cut off
+def _ask_models(system: str, messages: List[dict], max_tokens: int = 2500, timeout: Optional[float] = None) -> Optional[str]:
     """Try each provider in order; the first non-empty answer wins."""
     for url, key, model in _providers():
         # The knowledge base is the same for every question. Marked like this, OpenRouter re-reads it from

@@ -29,14 +29,16 @@ def test_add_a_photo_later(client, team):
 
 def test_only_leads_release_items_and_see_who_took_them(client, team, admin):
     item_id = client.post("/lost", json=ITEM, headers=team).json()["id"]
-    who = {"collected_by": "Ibrahim K.", "collector_phone": "0800 000 0000", "proof": "Unlocked the phone", "released_by": "Seyi", "handover_photo": PHOTO}
+    who = {"collected_by": "Ibrahim K.", "collector_phone": "0803 000 0000", "proof": "Unlocked the phone", "released_by": "Seyi", "handover_photo": PHOTO}
     assert client.put(f"/lost/{item_id}/collect", json=who, headers=team).status_code in (404, 405)  # the team page can't release
     assert client.put("/admin/lost/nope/release", json=who, headers=admin).status_code == 404
     assert client.put(f"/admin/lost/{item_id}/release", json={**who, "proof": "  "}, headers=admin).status_code == 422
+    bad = client.put(f"/admin/lost/{item_id}/release", json={**who, "collector_phone": "0803 123"}, headers=admin)
+    assert bad.status_code == 422 and "11 digits" in bad.text  # a phone number that is given must be a real one
     assert client.put(f"/admin/lost/{item_id}/release", json=who, headers=admin).json() == {"ok": True}
     seen = client.get("/lost", headers=team).json()[0]
     assert seen["status"] == "collected" and seen["collected_at"] and "collected_by" not in seen and "collector_phone" not in seen
-    assert client.get("/lost", headers=admin).json()[0]["collector_phone"] == "0800 000 0000"
+    assert client.get("/lost", headers=admin).json()[0]["collector_phone"] == "0803 000 0000"
 
 def test_what_is_refused(client, team, monkeypatch):
     assert client.post("/lost", json={**ITEM, "session": "Monday"}, headers=team).status_code == 422

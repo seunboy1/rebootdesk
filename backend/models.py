@@ -18,6 +18,11 @@ CONTACT_TAKEN = "Contact details taken"
 FOLLOW_UPS = (CONTACT_TAKEN, "Attendee on standby or will return")
 # Nigerian mobiles (0803…, +234 803…), or any other country's number written with its + code
 PHONE = r"0[789][01]\d{8}|\+?234[789][01]\d{8}|\+(?!234)[1-9]\d{7,14}"
+PHONE_HELP = "Enter a full phone number: 11 digits like 0803 123 4567, or +country code for a number abroad."
+
+
+def real_phone(text: str) -> bool:
+    return bool(re.fullmatch(PHONE, re.sub(r"[\s()\-]", "", text)))
 EMAIL_TYPOS = {d: right for right, wrongs in {
     "gmail.com": ("gmail.con", "gmail.co", "gmial.com", "gmai.com", "gamil.com", "gmail.cm", "gmal.com", "gmail.om"),
     "yahoo.com": ("yahoo.con", "yaho.com", "yahooo.com", "yahoo.cm", "yhoo.com"),
@@ -55,8 +60,8 @@ class QuestionIn(BaseModel):
             if meant:
                 raise ValueError(f"Check the email: did you mean {email.split('@')[0]}@{meant}?")
         elif self.contact_type == "phone":
-            if not re.fullmatch(PHONE, re.sub(r"[\s()\-]", "", self.attendee_contact)):
-                raise ValueError("Enter a full phone number: 11 digits like 0803 123 4567, or +country code for a number abroad.")
+            if not real_phone(self.attendee_contact):
+                raise ValueError(PHONE_HELP)
         else:
             raise ValueError("Choose phone number or email, and enter it.")
         return self
@@ -93,6 +98,12 @@ class ReleaseIn(BaseModel):
     proof: str = Field(min_length=2, max_length=300)
     released_by: str = Field(min_length=2, max_length=80)
     handover_photo: Photo
+
+    @model_validator(mode="after")
+    def phone_is_real(self):
+        if self.collector_phone and not real_phone(self.collector_phone):
+            raise ValueError(PHONE_HELP)
+        return self
 
 
 # ── Admin ─────────────────────────────────────────────────────────────────────

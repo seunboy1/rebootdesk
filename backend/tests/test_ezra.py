@@ -9,7 +9,7 @@ L = [{"id": "l1", "name": "Join a MAP", "description": "Find a Meet and Pray gro
 def test_context_numbers_every_item():
     text = ezra.build_context(K, A, L)
     assert "[K1] (General FAQ › Programme and sessions) Q: What time does the gate open daily? A: The doors open at 5 am daily." in text
-    assert "[K2] (Online desk) Q:" in text and "[A1] ANNOUNCEMENT: Europe" in text and "[L1] LINK: Join a MAP: Find" in text
+    assert "[K2] (Online desk) Q:" in text and "[A1] ANNOUNCEMENT: Europe" in text and '[L1] LINK named "Join a MAP", for: Find' in text
 
 
 def test_parse_reply():
@@ -217,7 +217,7 @@ def test_the_knowledge_is_marked_for_reuse_between_questions(monkeypatch):
     ezra._ask_models("SYSTEM TEXT", [{"role": "user", "content": "q"}])
     assert sent["messages"][0] == {"role": "system", "content": [
         {"type": "text", "text": "SYSTEM TEXT", "cache_control": {"type": "ephemeral"}}]}
-    assert sent["messages"][1] == {"role": "user", "content": "q"} and sent["max_tokens"] == 800
+    assert sent["messages"][1] == {"role": "user", "content": "q"} and sent["max_tokens"] == 2500  # room to think: a reply cut off before its REFS line is thrown away
 
 
 def test_an_address_written_without_https_still_gets_a_card():
@@ -225,3 +225,22 @@ def test_an_address_written_without_https_still_gets_a_card():
           "answer": "Register online at app.joincci.org/r/rc26reg before you come. Questions: info@joincci.org."}]
     r = ezra.reply("how do I register", [], k, [], [], ask=lambda s, m: "Register online before you come.\nREFS: K1")
     assert [c["url"] for c in r["links"]] == ["https://app.joincci.org/r/rc26reg"]  # the email address is not a link
+
+
+def test_a_part_ezra_is_not_sure_of_offers_logging_the_question():
+    r = ezra.reply("when do gates open and is there wifi", [], K, A, L,
+                   ask=lambda s, m: "Gates open at 5 am. I'm not sure about wifi.\nREFS: K1")
+    assert r["unsure"] is True and r["sources"] and r["answer"].startswith("Gates open at 5 am.")
+
+
+def test_answers_are_plain_text():
+    r = ezra.reply("when do gates open", [], K, A, L, ask=lambda s, m: "**Gates:** open at 5 am.\nREFS: K1")
+    assert r["answer"] == "Gates: open at 5 am."
+
+
+def test_a_card_with_no_words_before_its_address_is_named_after_the_entry():
+    k = [{"source": "Code of Conduct", "section": "Lost and found", "question": "Where do I log a found item?",
+          "answer": "Log it on the form: bit.ly/RBC2026LOSTANDFOUND, then store it safely."}]
+    r = ezra.reply("where do I log a found item", [], k, [], [], ask=lambda s, m: "Log it on the form.\nREFS: K1")
+    assert r["links"] == [{"id": "https://bit.ly/RBC2026LOSTANDFOUND", "name": "Lost and found", "url": "https://bit.ly/RBC2026LOSTANDFOUND"}]
+

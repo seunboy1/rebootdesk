@@ -46,12 +46,19 @@ export default function Ezra({ onLog, onQr }) {
     }).catch(() => {})
   }
 
-  const card = (key, name, url) => (
+  // a link inside RebootDesk (#questions) opens its form here; a QR code of it would lead nowhere
+  const card = (key, name, url, question) => (
     <div key={key} className={s.linkCard}>
       <b>{name}</b>
       <div className={s.row}>
-        <button className={`${s.btn} ${s.btnMain}`} onClick={() => onQr({ name, url })}>QR code</button>
-        <button className={s.btn} onClick={() => copy(url)}>{copied === url ? '✓ Copied' : 'Copy link'}</button>
+        {url.startsWith('#') ? (
+          <button className={`${s.btn} ${s.btnMain}`} onClick={() => { setOpen(false); onLog(question) }}>Open the form</button>
+        ) : (
+          <>
+            <button className={`${s.btn} ${s.btnMain}`} onClick={() => onQr({ name, url })}>QR code</button>
+            <button className={s.btn} onClick={() => copy(url)}>{copied === url ? '✓ Copied' : 'Copy link'}</button>
+          </>
+        )}
       </div>
     </div>
   )
@@ -87,7 +94,7 @@ export default function Ezra({ onLog, onQr }) {
             {splitLinks(m.text).map((p, n) => p.url
               ? <a key={n} href={ensureProtocol(p.url)} target="_blank" rel="noopener noreferrer">{p.url}</a>
               : p)}
-            {m.links?.map(l => card(l.id, l.name, ensureProtocol(l.url)))}
+            {m.links?.map(l => card(l.id, l.name, l.url.startsWith('#') ? l.url : ensureProtocol(l.url), m.question))}
             {textCards(m)}
             {/* every answer says where it came from; tap to read the entry word for word */}
             {m.sources?.map((src, n) => src.answer ? (
